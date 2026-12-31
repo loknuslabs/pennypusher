@@ -1,5 +1,8 @@
 # Keeps the parts of the docs up to date that nobody writes: the list of pages that pennypusher.net/docs reads, and the
 # known vulnerabilities on the security page. The docs of the server come in by themselves when a version is promoted.
+#
+# The rules of main refuse GitHub's own token. Saving needs the secret PUBLIC_REPO_TOKEN: a fine-grained token of an
+# organization admin that can write the contents of this one repository and nothing else.
 name: Update the docs
 
 on:
@@ -21,13 +24,12 @@ jobs:
   update:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           fetch-depth: 2
+          persist-credentials: false
       - name: Scan the published images
         run: |
           # Weekly, by hand, and when a new version of the server came in.
@@ -37,10 +39,13 @@ jobs:
       - name: List the pages
         run: python3 scripts/docs.py
       - name: Save
+        env:
+          TOKEN: ${{ secrets.PUBLIC_REPO_TOKEN }}
         run: |
           git add docs
           if git diff --cached --quiet; then exit 0; fi
+          if [ -z "$TOKEN" ]; then echo "::error::The secret PUBLIC_REPO_TOKEN is missing."; exit 1; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Update the list of pages and the scan"
-          git push
+          git push "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main
