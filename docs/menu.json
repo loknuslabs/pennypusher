@@ -9,7 +9,7 @@
   },
   {
     "title": "Look after it",
-    "pages": ["manage/update.md", "manage/backup.md", "manage/uninstall.md", "manage/troubleshooting.md"]
+    "pages": ["manage/update.md", "manage/backup.md", "manage/scheduled.md", "manage/uninstall.md", "manage/troubleshooting.md"]
   },
   {
     "title": "Your account",

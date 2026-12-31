@@ -53,7 +53,7 @@ The files are in [`kubernetes/`](https://github.com/loknuslabs/pennypusher/tree/
 | `pennypusher-database` | MariaDB, if you keep that component |
 | Volumes | Settings and keys, documents, backups, the queue, and the database |
 
-Only ever run **one** server pod. Two would do the scheduled work twice.
+The pod also has the worker and the scheduler, for [what runs by itself](../manage/scheduled.md). Only ever run **one** server pod. Two would do the scheduled work twice.
 
 Everything runs without root and fits the `restricted` security level of Kubernetes.
 

@@ -39,6 +39,8 @@ docker compose exec api cat /data/setup-token
 
 Open `http://localhost:8080/setup#token=` with that text behind it, and make your administrator account. The link works once.
 
+Bills on auto-pay, bank sync and backups run by themselves from now on. See [what runs by itself](../manage/scheduled.md).
+
 ## Common changes
 
 **Another port.** Set `PORT`, and change it in `SERVER_URL` and `FRONTEND_URLS` too.

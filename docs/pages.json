@@ -126,6 +126,17 @@
      ]
     },
     {
+     "path": "manage/scheduled",
+     "title": "What runs by itself",
+     "description": "PennyPusher does some work without you, such as marking bills as paid. This is always on, with every way of installing. You don't have to turn on or install anything…",
+     "headings": [
+      "What happens, and when",
+      "Mark bills and subscriptions as paid",
+      "See whether it works",
+      "The parts behind it"
+     ]
+    },
+    {
      "path": "manage/uninstall",
      "title": "Uninstall",
      "description": "On macOS, the folder is ~/Library/Application\\ Support/PennyPusher.",
