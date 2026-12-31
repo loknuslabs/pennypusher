@@ -1,0 +1,18 @@
+{
+  "version": "2.63.1",
+  "channel": "beta",
+  "published": "2026-12-31",
+  "pages": [
+    "configuration/overview.md",
+    "configuration/setup.md",
+    "configuration/environment-variables.md",
+    "configuration/integrations.md",
+    "configuration/security.md",
+    "guides/bank-sync.md",
+    "guides/ai-assistants.md",
+    "guides/security-policy-template.md",
+    "reference/api-errors.md",
+    "reference/release-notes.md",
+    "reference/third-party-licenses.md"
+  ]
+}
