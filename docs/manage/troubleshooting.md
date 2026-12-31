@@ -47,9 +47,18 @@ If a container stopped with one of these numbers, the server refused to start on
 
 ### The license was refused
 
-- The key has expired or was switched off. Look at [pennypusher.net/account](https://pennypusher.net/account).
-- The key is already used on as many machines as it allows. [Uninstalling](uninstall.md) with "delete the data" frees one. For a computer you no longer have, write to [support@pennypusher.net](mailto:support@pennypusher.net).
-- The license portal couldn't be reached for several days.
+The script says why. To see it yourself, look for a word in capital letters behind "refused to start":
+
+```bash
+docker compose logs | grep "refused to start"
+```
+
+On Windows, use `findstr /C:"refused to start"` instead of `grep "refused to start"`.
+
+- **`LICENSE_INVALID` or `LICENSE_EXPIRED`:** the key has expired, was switched off, or doesn't cover this version. Look at [pennypusher.net/account](https://pennypusher.net/account).
+- **`ACTIVATION_LIMIT_REACHED`:** the key is already used on as many machines as it allows. Every new installation counts as one, also an earlier try on the same computer. [Uninstalling](uninstall.md) with "delete the data" frees one. For a computer you no longer have, write to [support@pennypusher.net](mailto:support@pennypusher.net).
+- **`LICENSE_API_UNAVAILABLE` or `LICENSE_GRACE_EXPIRED`:** the license portal couldn't be reached. Check your internet connection and firewall.
+- **`LICENSE_RESPONSE_INVALID`:** the answer can't be trusted. Check the date and time of the computer, and whether a virus scanner or proxy changes secure connections.
 
 Your data isn't affected. PennyPusher starts again once the license works.
 

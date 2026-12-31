@@ -453,13 +453,37 @@ why_not_started() {
     printf '%s' "${code:-1}"
 }
 
+# The server's own word for why it refused the license, such as ACTIVATION_LIMIT_REACHED.
+refusal_reason() {
+    dc logs --no-color --tail 60 2>/dev/null | sed -n 's/.*lokstep-runtime refused to start: \([A-Z_]*\).*/\1/p' | tail -n 1
+}
+
+explain_refusal() {
+    local reason again="Then run this script again. It goes on where it stopped."
+    reason=$(refusal_reason)
+    log "Reason: ${reason:-unknown}"
+    case "$reason" in
+        ACTIVATION_LIMIT_REACHED) fail "Your license is already in use on another machine." \
+            "Every new installation counts as one, also an earlier try on this computer." \
+            "Write to $SUPPORT to free the other one. $again" ;;
+        LICENSE_INVALID | LICENSE_EXPIRED | LICENSE_REQUIRED) fail "Your license has expired, was switched off, or doesn't cover this version." \
+            "Look it up at $PORTAL, or write to $SUPPORT." ;;
+        LICENSE_REVOKED) fail "This installation was removed from your license." "Write to $SUPPORT if you want to use it again." ;;
+        BUILD_REVOKED) fail "This version of PennyPusher was withdrawn." "Install a newer one. See $DOCS/manage/update" ;;
+        LICENSE_API_UNAVAILABLE | LICENSE_GRACE_EXPIRED) fail "The server can't reach the license portal." \
+            "Check your internet connection, and whether a firewall blocks api.lokstep.net for Docker. $again" ;;
+        LICENSE_RESPONSE_INVALID) fail "The server can't trust the answer of the license portal." \
+            "Check the date and time of this computer, and whether a virus scanner or proxy changes secure connections. $again" ;;
+        INSTALLATION_ID_UNAVAILABLE) fail "The server can't use its database." "Please send us the file below." ;;
+        *) fail "The server refused your license.${reason:+ It says: $reason.}" "Look it up at $PORTAL, or write to $SUPPORT and send the file below." ;;
+    esac
+}
+
 explain_start_failure() {
     log "$(dc ps -a 2>&1)"
     log "$(dc logs --no-color --tail 60 2>&1)"
     case "$1" in
-        3) fail "The server refused your license." \
-            "The key may have expired, or it is already used on as many machines as it allows." \
-            "Look it up at $PORTAL, or write to $SUPPORT to free a machine you no longer have." ;;
+        3) explain_refusal ;;
         2) fail "The server says that its files were changed, and stopped." \
             "Download it again with: docker compose pull. If that doesn't help, ask us." ;;
         4 | 5) fail "The server could not check itself and stopped." "This is on our side. Please send us the file below." ;;

@@ -379,9 +379,33 @@ def refusals(test):
     assert 'PP_DATABSE' in test.script('install', '--settings', test.home / 'wrong', ok=False)
     test.script('uninstall', '--yes', folder=test.folder)
     # The state is in a volume or folder; put the mark in it that makes the server refuse this license.
-    test.compose('run', '--rm', '--no-deps', '-T', '--entrypoint', 'touch', 'api', '/data/refuse')
-    output = test.script('install', '--settings', test.home / 'settings', ok=False, PP_LICENSE_KEY=KEY + '2')
-    assert 'refused your license' in output, output
+    again = ('install', '--settings', test.home / 'settings')
+    for reason, expected in (
+        ('', 'It says: SOMETHING_NEW'),
+        ('ACTIVATION_LIMIT_REACHED', 'already in use on another machine'),
+        ('LICENSE_GRACE_EXPIRED', "can't reach the license portal"),
+    ):
+        write = f'echo {reason} > /data/refuse'
+        test.compose('run', '--rm', '--no-deps', '-T', '--entrypoint', 'sh', 'api', '-c', write)
+        output = test.script(*again, ok=False, PP_LICENSE_KEY=KEY + '2')
+        assert expected in output, (expected, output)
+    # Once the license works, the same command finishes the installation.
+    test.compose('run', '--rm', '--no-deps', '-T', '--entrypoint', 'rm', 'api', '/data/refuse')
+    test.script(*again, PP_LICENSE_KEY=KEY + '2')
+
+    # An installation that never worked goes on with the newest version. Data that was kept stays with its own.
+    mark = test.folder / '.pennypusher'
+    test.script('uninstall', '--yes', folder=test.folder)
+    test.hide('2.65.0')
+    output = test.script(*again)
+    assert 'goes on with version' not in output and test.version() == '2.63.0', output
+    test.compose('down')
+    mark.write_text(mark.read_text().replace('state=installed', 'state=unfinished'))
+    output = test.script(*again)
+    assert 'goes on with version 2.64.0-beta instead of 2.63.0' in output and test.version() == '2.64.0', output
+    assert test.settings()['SERVER_IMAGE_TAG'] == '2.64.0-beta'
+    test.hide()
+    test.script('uninstall', '--yes', folder=test.folder)
     assert 'no PennyPusher in' in test.script('uninstall', '--yes', '--dir', test.home, ok=False)
     test.say('a refused license is explained')
 

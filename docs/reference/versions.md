@@ -4,7 +4,7 @@ The server and the web client have their own version numbers. These pairs were t
 
 | Server | Web client |
 | --- | --- |
-| 2.63.1 | 3.39.1 |
+| 2.63.2 | 3.39.1 |
 
 An older web client usually works with a newer server, but new features may be missing. If it's too old, it says so.
 
@@ -13,7 +13,7 @@ An older web client usually works with a newer server, but new features may be m
 | | Beta | Stable |
 | --- | --- | --- |
 | For | Invited testers | Everyone with a license |
-| Name | Ends in `-beta`, such as `2.63.1-beta` | Only the number, such as `2.63.1` |
+| Name | Ends in `-beta`, such as `2.63.2-beta` | Only the number, such as `2.63.2` |
 | Expect | Newer features, and more mistakes | Fewer surprises |
 
 There is no stable version yet.

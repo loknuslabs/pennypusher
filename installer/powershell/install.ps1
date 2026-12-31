@@ -611,6 +611,24 @@ function Show-End {
 }
 
 # A folder that is ours already: working, half finished, or data that an uninstall left.
+# An installation that never worked has no data to keep safe, and its version may be the reason. So it goes on with the
+# newest one. Needs ServerTag and WebTag as they are in .env.
+function Use-NewestVersion {
+    $servers = Get-Tags 'server'
+    $newest = $servers | Where-Object { Get-WebTagsFor $_ } | Select-Object -First 1
+    if (-not $newest) { $newest = $servers | Select-Object -First 1 }
+    if ($Given.SERVER_VERSION) { $newest = $Given.SERVER_VERSION }
+    if (-not $newest -or -not (Test-Newer $newest $script:ServerTag)) { return }
+    Say "It goes on with version $newest instead of $($script:ServerTag)."
+    $script:ServerTag = $newest
+    Set-EnvValue 'SERVER_IMAGE_TAG' $newest
+    $works = @(Get-WebTagsFor $newest)
+    if ($script:WebTag -and $works) {
+        $script:WebTag = $works[0]
+        Set-EnvValue 'WEB_IMAGE_TAG' $script:WebTag
+    }
+}
+
 function Resume-Installation {
     if (-not (Test-Path -LiteralPath (Join-Path $script:Dir '.pennypusher'))) { return }
     $state = Get-Mark 'state'
@@ -632,6 +650,7 @@ function Resume-Installation {
     $address = Get-HomeAddress
     $script:HomeAddress = if ($address) { "http://${address}:$($Given.PORT)" } else { '' }
     Set-EnvValue 'LOKSTEP_LICENSE_KEY' $script:LicenseKey
+    if ($state -ne 'kept') { Use-NewestVersion }
     if ($script:ServerTag -cnotin (Get-Tags 'server')) { Fail "Your license doesn't allow server version $($script:ServerTag), which made this data." @("Ask us: $Support") }
     if (-not $Given.ADMIN) { $Given.ADMIN = 'link' }
     if (-not $Given.ADMIN_NAME) { $Given.ADMIN_NAME = 'admin' }
@@ -700,6 +719,8 @@ New-DataFolders
 if ($Given.DATABASE -eq 'external') { Test-ExternalDatabase }
 
 Title 'Starting'
+# Docker still restarts a server that was refused before, and its old answer would be taken for the new one.
+if ($script:KeptData) { [void](Invoke-ComposeLogged @('down', '--remove-orphans')) }
 if (-not (Invoke-ComposeLogged @('up', '-d', '--remove-orphans'))) { Fail-Start (Get-StartProblem) }
 $code = Wait-Ready ($script:ServerTag -replace '-beta$', '')
 if ($code) { Fail-Start $code }
