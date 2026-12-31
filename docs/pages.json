@@ -1,0 +1,262 @@
+{
+ "menu": [
+  {
+   "title": "Start here",
+   "pages": [
+    {
+     "path": "",
+     "title": "PennyPusher documentation",
+     "description": "PennyPusher divides every paycheck over your budgets and savings, in the order you choose. It runs on a computer of your own, so your records stay with you.",
+     "headings": [
+      "When something is wrong"
+     ]
+    },
+    {
+     "path": "install/requirements",
+     "title": "What you need",
+     "description": "PennyPusher is a small server. Other devices can only reach it while it's running.",
+     "headings": [
+      "A computer that stays on",
+      "Docker",
+      "A license key",
+      "Internet access"
+     ]
+    },
+    {
+     "path": "install/first-run",
+     "title": "Install PennyPusher",
+     "description": "This takes about 10 minutes, plus the time to install Docker. Check what you need first.",
+     "headings": [
+      "1. Accept your invitation",
+      "2. Run the script",
+      "3. Make your administrator account",
+      "4. Open it on other devices",
+      "Where everything is",
+      "Install without questions",
+      "Only the server"
+     ]
+    },
+    {
+     "path": "install/https",
+     "title": "HTTPS and other devices",
+     "description": "Every device in your home network can open the address that the install script shows, such as http://192.168.1.20:8080.",
+     "headings": [
+      "At home",
+      "Away from home, or to be safer at home",
+      "Tailscale",
+      "Cloudflare Tunnel",
+      "Caddy",
+      "Traefik, Nginx Proxy Manager and others",
+      "Before anyone outside your home can reach it"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Other ways to install",
+   "pages": [
+    {
+     "path": "install/docker-compose",
+     "title": "Docker Compose",
+     "description": "Use this if you'd rather set things up yourself than run the install script. The script uses the same files.",
+     "headings": [
+      "1. Choose a file",
+      "2. Fill in .env",
+      "3. Start it",
+      "Common changes",
+      "Updating by hand"
+     ]
+    },
+    {
+     "path": "install/database",
+     "title": "Choose a database",
+     "description": "All three can do the same. You can change later with a backup and restore.",
+     "headings": [
+      "Your own database",
+      "At home: a server you manage",
+      "With a provider",
+      "Encryption",
+      "If it doesn't connect"
+     ]
+    },
+    {
+     "path": "install/kubernetes",
+     "title": "Kubernetes",
+     "description": "For people who already run a cluster. If you don't, the install script is much simpler.",
+     "headings": [
+      "What you need",
+      "Install",
+      "What it makes",
+      "Secrets",
+      "A database somewhere else",
+      "Argo CD",
+      "Update",
+      "Go back",
+      "Remove"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Look after it",
+   "pages": [
+    {
+     "path": "manage/update",
+     "title": "Update and go back",
+     "description": "On macOS, the folder is ~/Library/Application\\ Support/PennyPusher.",
+     "headings": [
+      "Update",
+      "Go back",
+      "Updating by hand",
+      "Going back by hand"
+     ]
+    },
+    {
+     "path": "manage/backup",
+     "title": "Back up, restore and move",
+     "description": "PennyPusher makes a backup every day and keeps the newest 7, for at most 30 days. They're in the folder data/backups.",
+     "headings": [
+      "What happens by itself",
+      "Make a backup now",
+      "Restore",
+      "Move to another computer",
+      "Move to another database",
+      "Kubernetes",
+      "Test your backups"
+     ]
+    },
+    {
+     "path": "manage/uninstall",
+     "title": "Uninstall",
+     "description": "On macOS, the folder is ~/Library/Application\\ Support/PennyPusher.",
+     "headings": [
+      "After that",
+      "By hand"
+     ]
+    },
+    {
+     "path": "manage/troubleshooting",
+     "title": "Common problems",
+     "description": "Run commands in PennyPusher's folder, such as /opt/pennypusher. See where that is. If Docker says \"permission denied\", put sudo in front of it.",
+     "headings": [
+      "While installing",
+      "The license key doesn't work",
+      "The license portal can't be reached",
+      "A port is already in use",
+      "Docker doesn't answer",
+      "It stopped halfway",
+      "The server doesn't start",
+      "The license was refused",
+      "Signing in",
+      "I'm signed out right away",
+      "The page says that the address isn't allowed",
+      "I forgot the administrator password",
+      "Passkeys don't work",
+      "The setup link doesn't work any more",
+      "Other devices can't connect",
+      "The database doesn't connect",
+      "Documents don't open",
+      "Something else"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Your account",
+   "pages": [
+    {
+     "path": "account/license",
+     "title": "Your license",
+     "description": "PennyPusher needs a license key to run. You get it from our license portal, LokStep, where your account and licenses are.",
+     "headings": [
+      "Get a key",
+      "Use it",
+      "Rules",
+      "Move it to another computer",
+      "When it's checked"
+     ]
+    },
+    {
+     "path": "account/account",
+     "title": "Your accounts, and how to delete them",
+     "description": "You have two kinds of accounts. They know nothing about each other.",
+     "headings": [
+      "Delete your account on a server",
+      "Delete your license portal account",
+      "See or correct what we have",
+      "Stop the newsletter"
+     ]
+    },
+    {
+     "path": "account/feedback",
+     "title": "Report a problem or share an idea",
+     "description": "Only administrators of a server see Settings → Server → Feedback. If you aren't one, ask yours.",
+     "headings": [
+      "In the app",
+      "On the license portal",
+      "When the installation fails",
+      "Never send us"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Trust",
+   "pages": [
+    {
+     "path": "trust/security",
+     "title": "Security",
+     "description": "You're trusting PennyPusher with your money matters, so here is what we do, what we don't, and what you do yourself.",
+     "headings": [
+      "The most important part",
+      "How your data is protected",
+      "What we check",
+      "Known vulnerabilities in published versions",
+      "What you do yourself",
+      "Report a security problem"
+     ]
+    },
+    {
+     "path": "trust/data",
+     "title": "What leaves your server",
+     "description": "Your budgets, expenses, balances and documents stay on your server. This page lists everything that goes out.",
+     "headings": [
+      "To us",
+      "To services you turn on",
+      "By itself"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Reference",
+   "pages": [
+    {
+     "path": "reference/versions",
+     "title": "Which versions go together",
+     "description": "The server and the web client have their own version numbers. These pairs were tested together. The install and update scripts choose them for you.",
+     "headings": [
+      "Beta and stable",
+      "The images"
+     ]
+    },
+    {
+     "path": "reference/faq",
+     "title": "Questions",
+     "description": "No. Your records are on your own computer. What leaves your server lists everything that's sent.",
+     "headings": [
+      "Can you see my finances?",
+      "What happens to my data if PennyPusher stops?",
+      "Can my family use it?",
+      "Do I have to connect my bank?",
+      "Does it work without internet?",
+      "Can I run it in the cloud?",
+      "Is it open source?",
+      "Is this financial advice?"
+     ]
+    }
+   ]
+  }
+ ],
+ "versions": []
+}

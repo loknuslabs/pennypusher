@@ -1,0 +1,14 @@
+# Settings that are not secret. Change them in your own kustomization, not here.
+# Every setting there is: https://pennypusher.net/docs/server/latest/configuration/environment-variables
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pennypusher-config
+data:
+  LOCAL_DB: "false"
+  REDIS_HOST: redis://pennypusher-redis:6379/0
+  MEDIA_ROOT: /app/media
+  CONFIG_PATH: /data/config.yaml
+  BACKUP_DIR: /backups
+  BACKUP_SCHEDULE_ENABLED: "true"
+  BACKUP_HOUR: "3"

@@ -1,0 +1,46 @@
+# Keeps the parts of the docs up to date that nobody writes: the list of pages that pennypusher.net/docs reads, and the
+# known vulnerabilities on the security page. The docs of the server come in by themselves when a version is promoted.
+name: Update the docs
+
+on:
+  push:
+    branches: [main]
+    paths: ["docs/**", "scripts/docs.py"]
+  schedule:
+    - cron: "0 7 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 2
+      - name: Scan the published images
+        run: |
+          # Weekly, by hand, and when a new version of the server came in.
+          if [ "$GITHUB_EVENT_NAME" != push ] || ! git diff --quiet HEAD~1 -- docs/server; then
+            python3 scripts/scan_images.py
+          fi
+      - name: List the pages
+        run: python3 scripts/docs.py
+      - name: Save
+        run: |
+          git add docs
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update the list of pages and the scan"
+          git push

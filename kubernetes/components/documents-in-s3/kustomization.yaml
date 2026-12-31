@@ -1,0 +1,23 @@
+# Uploaded documents go to S3, Cloudflare R2 or MinIO, so they need no volume. Set DOCUMENT_STORAGE_BACKEND=s3 and
+# DOCUMENT_S3_* in your settings, and DOCUMENT_S3_ACCESS_KEY_ID and DOCUMENT_S3_SECRET_ACCESS_KEY in your secrets.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata:
+        name: pennypusher-documents
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: pennypusher-server
+      spec:
+        template:
+          spec:
+            volumes:
+              - name: documents
+                persistentVolumeClaim: null
+                emptyDir: {}

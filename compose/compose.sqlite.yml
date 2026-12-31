@@ -1,0 +1,94 @@
+# PennyPusher with SQLite: the database is one file. For a Raspberry Pi or any small machine.
+#
+#   1. Copy this file as compose.yml, and nginx.conf.template and .env.example, into an empty folder.
+#   2. Copy .env.example as .env and fill it in.
+#   3. docker compose up -d
+#
+# The install script does all of this for you: https://pennypusher.net/docs/install/first-run
+
+name: pennypusher
+
+x-server: &server
+  image: ghcr.io/loknuslabs/pennypusher-background-services:${SERVER_IMAGE_TAG:?Set SERVER_IMAGE_TAG in .env}
+  restart: unless-stopped
+  init: true
+  # Every setting in .env reaches the server. The ones below are part of this file and win.
+  env_file: [.env]
+  environment: &server-environment
+    MEDIA_ROOT: /app/media
+    CONFIG_PATH: /data/config.yaml
+    BACKUP_DIR: /backups
+    REDIS_HOST: redis://redis:6379/0
+    LOCAL_DB: "true"
+    SQLITE_PATH: /data/pennypusher.sqlite3
+    PENNYPUSHER_PROFILE: lite
+  volumes:
+    - ${STATE_LOCATION:-state}:/data
+    - ${DOCUMENTS_LOCATION:-documents}:/app/media
+    - ${BACKUPS_LOCATION:-backups}:/backups
+    - static:/app/staticfiles
+  stop_grace_period: 30s
+  # The server never needs more rights than it starts with.
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  # Holds the queue of background work and the counters of the sign-in limits. Nothing in it has to be kept.
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+  # Migrations, the server, background work and the schedule in one container.
+  api:
+    <<: *server
+    environment:
+      <<: *server-environment
+      SERVICE_ROLE: all
+      GUNICORN_WORKERS: ${GUNICORN_WORKERS:-1}
+      CELERY_CONCURRENCY: ${CELERY_CONCURRENCY:-1}
+    # A small machine can need many minutes for the first start and for updates.
+    healthcheck: { interval: 10s, timeout: 10s, start_period: 20m }
+    depends_on:
+      redis: { condition: service_healthy }
+
+  web:
+    image: ghcr.io/loknuslabs/pennypusher-web-client:${WEB_IMAGE_TAG:-stable}
+    profiles: [web]
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # The only container that can be reached from outside.
+  proxy:
+    image: nginx:1.30-alpine-slim
+    restart: unless-stopped
+    environment:
+      # Without the web client, the server answers here too.
+      WEB_UPSTREAM: ${WEB_UPSTREAM:-web:3000}
+      NGINX_ENVSUBST_FILTER: ^WEB_UPSTREAM$$
+    ports:
+      - "${LISTEN_ADDRESS:-0.0.0.0}:${PORT:-8080}:8080"
+    volumes:
+      - ./nginx.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - static:/app/staticfiles:ro
+    depends_on:
+      api: { condition: service_healthy }
+
+volumes:
+  state:
+  documents:
+  backups:
+  static:

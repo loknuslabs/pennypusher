@@ -1,0 +1,55 @@
+# Settings, and the keys that encrypt bank sign-ins. Without these keys that data can't be read.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pennypusher-state
+  annotations:
+    # Argo CD asks before it deletes this. Without it, removing the app would delete the data.
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+# Uploaded documents, such as receipts.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pennypusher-documents
+  annotations:
+    # Argo CD asks before it deletes this. Without it, removing the app would delete the data.
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 5Gi
+---
+# Daily backups. Copy them out of the cluster now and then.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pennypusher-backups
+  annotations:
+    # Argo CD asks before it deletes this. Without it, removing the app would delete the data.
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 5Gi
+---
+# Work that is waiting.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pennypusher-redis
+  annotations:
+    # Argo CD asks before it deletes this. Without it, removing the app would delete the data.
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi

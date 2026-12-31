@@ -1,0 +1,249 @@
+# The server: one pod with everything that belongs together. There is only ever one, because two would run the
+# scheduled work twice. "Recreate" stops the old one before the new one starts.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pennypusher-server
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: pennypusher-server
+  template:
+    metadata:
+      labels:
+        app: pennypusher-server
+    spec:
+      # PennyPusher never talks to Kubernetes.
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # Prepares the database and the files for the web pages, makes a backup before an update, and stops.
+        - name: init
+          image: ghcr.io/loknuslabs/pennypusher-background-services:set-in-kustomization
+          envFrom:
+            - configMapRef:
+                name: pennypusher-config
+            - secretRef:
+                name: pennypusher-secrets
+          env:
+            - name: SERVICE_ROLE
+              value: init
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+          volumeMounts:
+            - name: state
+              mountPath: /data
+            - name: documents
+              mountPath: /app/media
+            - name: backups
+              mountPath: /backups
+            - name: static
+              mountPath: /app/staticfiles
+
+      containers:
+        - name: api
+          image: ghcr.io/loknuslabs/pennypusher-background-services:set-in-kustomization
+          envFrom:
+            - configMapRef:
+                name: pennypusher-config
+            - secretRef:
+                name: pennypusher-secrets
+          ports:
+            - name: api
+              containerPort: 8000
+          env:
+            - name: SERVICE_ROLE
+              value: api
+          startupProbe:
+            exec:
+              command: ["/app/docker/healthcheck.sh"]
+            periodSeconds: 10
+            timeoutSeconds: 10
+            failureThreshold: 60
+          readinessProbe:
+            exec:
+              command: ["/app/docker/healthcheck.sh"]
+            periodSeconds: 10
+            timeoutSeconds: 10
+          livenessProbe:
+            exec:
+              command: ["/app/docker/healthcheck.sh"]
+            periodSeconds: 20
+            timeoutSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 384Mi
+            limits:
+              memory: 1Gi
+          volumeMounts:
+            - name: state
+              mountPath: /data
+            - name: documents
+              mountPath: /app/media
+            - name: backups
+              mountPath: /backups
+
+        # Background work: bank sync, notifications, backups.
+        - name: worker
+          image: ghcr.io/loknuslabs/pennypusher-background-services:set-in-kustomization
+          envFrom:
+            - configMapRef:
+                name: pennypusher-config
+            - secretRef:
+                name: pennypusher-secrets
+          env:
+            - name: SERVICE_ROLE
+              value: worker
+          livenessProbe:
+            exec:
+              command: ["/app/docker/healthcheck.sh"]
+            initialDelaySeconds: 120
+            periodSeconds: 60
+            timeoutSeconds: 30
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+          volumeMounts:
+            - name: state
+              mountPath: /data
+            - name: documents
+              mountPath: /app/media
+            - name: backups
+              mountPath: /backups
+
+        # Starts the background work on time.
+        - name: beat
+          image: ghcr.io/loknuslabs/pennypusher-background-services:set-in-kustomization
+          envFrom:
+            - configMapRef:
+                name: pennypusher-config
+            - secretRef:
+                name: pennypusher-secrets
+          env:
+            - name: SERVICE_ROLE
+              value: beat
+          livenessProbe:
+            exec:
+              command: ["/app/docker/healthcheck.sh"]
+            initialDelaySeconds: 120
+            periodSeconds: 60
+            timeoutSeconds: 30
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          volumeMounts:
+            - name: state
+              mountPath: /data
+
+        # The one address of PennyPusher: the web client at /, the server at its own paths.
+        - name: proxy
+          image: nginx:1.30-alpine-slim
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /api/health/live
+              port: http
+              # The server only answers to its own names, and Kubernetes would ask for the pod's address.
+              httpHeaders:
+                - name: Host
+                  value: localhost
+          livenessProbe:
+            tcpSocket:
+              port: http
+          securityContext:
+            runAsUser: 101
+            runAsGroup: 101
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: proxy-config
+              mountPath: /etc/nginx/nginx.conf
+              subPath: nginx.conf
+              readOnly: true
+            - name: static
+              mountPath: /app/staticfiles
+              readOnly: true
+            - name: temporary
+              mountPath: /tmp
+      volumes:
+        - name: state
+          persistentVolumeClaim:
+            claimName: pennypusher-state
+        - name: documents
+          persistentVolumeClaim:
+            claimName: pennypusher-documents
+        - name: backups
+          persistentVolumeClaim:
+            claimName: pennypusher-backups
+        - name: static
+          emptyDir: {}
+        - name: temporary
+          emptyDir: {}
+        - name: proxy-config
+          configMap:
+            name: pennypusher-proxy
+---
+# Point your Ingress here.
+apiVersion: v1
+kind: Service
+metadata:
+  name: pennypusher
+spec:
+  selector:
+    app: pennypusher-server
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

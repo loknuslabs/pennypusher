@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: pennypusher
+  labels:
+    # Kubernetes refuses anything in here that asks for more rights than PennyPusher needs.
+    pod-security.kubernetes.io/enforce: restricted
