@@ -1,0 +1,26 @@
+[
+  {
+    "title": "Start here",
+    "pages": ["index.md", "install/requirements.md", "install/first-run.md", "install/https.md"]
+  },
+  {
+    "title": "Other ways to install",
+    "pages": ["install/docker-compose.md", "install/database.md", "install/kubernetes.md"]
+  },
+  {
+    "title": "Look after it",
+    "pages": ["manage/update.md", "manage/backup.md", "manage/uninstall.md", "manage/troubleshooting.md"]
+  },
+  {
+    "title": "Your account",
+    "pages": ["account/license.md", "account/account.md", "account/feedback.md"]
+  },
+  {
+    "title": "Trust",
+    "pages": ["trust/security.md", "trust/data.md"]
+  },
+  {
+    "title": "Reference",
+    "pages": ["reference/versions.md", "reference/faq.md"]
+  }
+]

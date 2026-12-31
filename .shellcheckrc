@@ -1,0 +1,7 @@
+shell=bash
+# Settings are read by name, as in PP_$name, which ShellCheck can't follow.
+disable=SC2034
+# "~/" is compared as text on purpose: it is what someone typed.
+disable=SC2088
+# "link" is a value here, not the program.
+disable=SC2209

@@ -1,0 +1,30 @@
+# Publishes the scripts: a tag v1.2.3 becomes a release with install.sh, install.ps1 and the bundle that they download.
+# The version of the scripts has nothing to do with the version of PennyPusher.
+name: Release the scripts
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Build
+        run: |
+          git merge-base --is-ancestor HEAD origin/main || { echo "::error::The tag is not on main."; exit 1; }
+          scripts/build.sh "${GITHUB_REF_NAME#v}"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes dist/*.sh dist/*.ps1 dist/pennypusher.tar.gz dist/pennypusher.zip dist/SHA256SUMS

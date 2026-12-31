@@ -1,0 +1,89 @@
+# Holds the queue of background work and the counters of the sign-in limits.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pennypusher-redis
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: pennypusher-redis
+  template:
+    metadata:
+      labels:
+        app: pennypusher-redis
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: redis
+          image: redis:7.4-alpine
+          command: ["redis-server", "--appendonly", "yes"]
+          ports:
+            - name: redis
+              containerPort: 6379
+          readinessProbe:
+            exec:
+              command: ["redis-cli", "ping"]
+          livenessProbe:
+            exec:
+              command: ["redis-cli", "ping"]
+            initialDelaySeconds: 30
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: pennypusher-redis
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pennypusher-redis
+spec:
+  selector:
+    app: pennypusher-redis
+  ports:
+    - name: redis
+      port: 6379
+      targetPort: redis
+---
+# Only the server may connect. This needs a network plugin that enforces policies, such as Calico or Cilium; k3s does it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: pennypusher-redis
+spec:
+  podSelector:
+    matchLabels:
+      app: pennypusher-redis
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: pennypusher-server
+      ports:
+        - protocol: TCP
+          port: 6379

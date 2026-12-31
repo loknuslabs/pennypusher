@@ -1,0 +1,13 @@
+# PennyPusher without a database, an address or secrets. See ../examples/secret for a complete setup.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - config.yaml
+  - storage.yaml
+  - redis.yaml
+  - proxy.yaml
+  - server.yaml
+  - web.yaml
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: pennypusher

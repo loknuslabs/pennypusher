@@ -1,0 +1,99 @@
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  files:
+    name: Docs, scripts and settings
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Docs
+        run: python3 scripts/docs.py
+      - name: Shell scripts
+        run: |
+          scripts/build.sh
+          shellcheck --severity warning dist/*.sh scripts/*.sh tests/*.sh
+      - name: PowerShell scripts
+        shell: pwsh
+        run: |
+          Install-Module PSScriptAnalyzer -Scope CurrentUser -Force
+          $found = Invoke-ScriptAnalyzer -Path dist -Settings tests/PSScriptAnalyzerSettings.psd1
+          $found | Format-Table -AutoSize -Wrap
+          if ($found) { exit 1 }
+      - name: Compose files
+        run: |
+          for kind in sqlite mariadb external; do
+            folder=$(mktemp -d)
+            cp "compose/compose.$kind.yml" "$folder/compose.yml"
+            cp compose/nginx.conf.template "$folder/"
+            { cat compose/.env.example; echo SERVER_IMAGE_TAG=1.0.0; echo DB_PASSWORD=x; echo DB_HOST=x; echo DB_NAME=x; echo DB_USER=x; } > "$folder/.env"
+            docker compose --project-directory "$folder" -f "$folder/compose.yml" config --quiet
+          done
+      - name: Kubernetes files
+        run: |
+          for example in secret external-secrets infisical; do
+            kubectl kustomize "kubernetes/examples/$example" |
+              docker run --rm -i ghcr.io/yannh/kubeconform:v0.7.0 -strict -summary -ignore-missing-schemas
+          done
+
+  scripts:
+    name: ${{ matrix.shell }} on ${{ matrix.system }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: ubuntu-latest, shell: bash }
+          # The same processors as a Raspberry Pi.
+          - { system: ubuntu-24.04-arm, shell: bash }
+          - { system: ubuntu-latest, shell: pwsh }
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install, update, go back and uninstall with real containers
+        env:
+          PP_TEST_SHELL: ${{ matrix.shell }}
+        run: python3 tests/test_scripts.py
+
+  windows:
+    name: Windows PowerShell 5.1
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # GitHub's Windows machines can't run Linux containers, so this is everything up to Docker.
+      - name: What stops an installation
+        shell: bash
+        run: |
+          scripts/build.sh 0.0.0-test
+          python tests/test_windows.py
+
+  kubernetes:
+    name: Kubernetes
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # kind is part of GitHub's Ubuntu machines.
+      - run: tests/test_kubernetes.sh

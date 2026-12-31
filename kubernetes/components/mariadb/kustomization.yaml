@@ -1,0 +1,16 @@
+# A MariaDB database in the cluster, next to PennyPusher. Leave it out to use a database somewhere else.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - database.yaml
+patches:
+  - patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: pennypusher-config
+      data:
+        DB_HOST: pennypusher-database
+        DB_PORT: "3306"
+        DB_NAME: pennypusher
+        DB_USER: pennypusher
