@@ -397,10 +397,33 @@ function Write-ContainerLogs {
     Add-LogLine ($logs.Out + $logs.Error)
 }
 
+# The server's own word for why it refused the license, such as ACTIVATION_LIMIT_REACHED.
+function Get-RefusalReason {
+    $logs = Invoke-Compose @('logs', '--no-color', '--tail', '80')
+    $found = [regex]::Matches($logs.Out + $logs.Error, 'lokstep-runtime refused to start: ([A-Z_]+)')
+    if ($found.Count) { $found[$found.Count - 1].Groups[1].Value } else { '' }
+}
+
+function Fail-Refused {
+    $again = 'Then run this script again. It goes on where it stopped.'
+    $reason = Get-RefusalReason
+    Add-LogLine "Reason: $(if ($reason) { $reason } else { 'unknown' })"
+    switch ($reason) {
+        'ACTIVATION_LIMIT_REACHED' { Fail 'Your license is already in use on another machine.' @('Every new installation counts as one, also an earlier try on this computer.', "Write to $Support to free the other one. $again") }
+        { $_ -in 'LICENSE_INVALID', 'LICENSE_EXPIRED', 'LICENSE_REQUIRED' } { Fail "Your license has expired, was switched off, or doesn't cover this version." @("Look it up at $Portal, or write to $Support.") }
+        'LICENSE_REVOKED' { Fail 'This installation was removed from your license.' @("Write to $Support if you want to use it again.") }
+        'BUILD_REVOKED' { Fail 'This version of PennyPusher was withdrawn.' @("Install a newer one. See $Docs/manage/update") }
+        { $_ -in 'LICENSE_API_UNAVAILABLE', 'LICENSE_GRACE_EXPIRED' } { Fail "The server can't reach the license portal." @("Check your internet connection, and whether a firewall blocks api.lokstep.net for Docker. $again") }
+        'LICENSE_RESPONSE_INVALID' { Fail "The server can't trust the answer of the license portal." @("Check the date and time of this computer, and whether a virus scanner or proxy changes secure connections. $again") }
+        'INSTALLATION_ID_UNAVAILABLE' { Fail "The server can't use its database." @('Please send us the file below.') }
+        default { Fail "The server refused your license.$(if ($reason) { " It says: $reason." })" @("Look it up at $Portal, or write to $Support and send the file below.") }
+    }
+}
+
 function Fail-Start([int]$Code) {
     Write-ContainerLogs
     switch ($Code) {
-        3 { Fail 'The server refused your license.' @('The key may have expired, or it is already used on as many machines as it allows.', "Look it up at $Portal, or write to $Support to free a machine you no longer have.") }
+        3 { Fail-Refused }
         2 { Fail 'The server says that its files were changed, and stopped.' @("Download it again with: docker compose pull. If that doesn't help, ask us.") }
         { $_ -in 4, 5 } { Fail 'The server could not check itself and stopped.' @('This is on our side. Please send us the file below.') }
         default {

@@ -725,6 +725,8 @@ finish() {
 start_and_finish() {
     title "Starting"
     local status
+    # Docker still restarts a server that was refused before, and its old answer would be taken for the new one.
+    [ -z "${KEPT_DATA:-}" ] || run dc down --remove-orphans
     run dc up -d --remove-orphans || explain_start_failure "$(why_not_started)"
     wait_until_ready "${SERVER_TAG%-beta}"
     status=$?
@@ -735,6 +737,21 @@ start_and_finish() {
 }
 
 # A folder that is ours already: working, half finished, or data that an uninstall left.
+# An installation that never worked has no data to keep safe, and its version may be the reason. So it goes on with the
+# newest one. Needs SERVER_TAG and WEB_TAG as they are in .env.
+use_newest_version() {
+    local old_server="$SERVER_TAG" old_web="$WEB_TAG" new_web
+    newest_pair || SERVER_TAG=$(versions_of server | cut -f1 | head -n 1)
+    [ -z "$(setting SERVER_VERSION)" ] || SERVER_TAG=$(setting SERVER_VERSION)
+    if [ -z "$SERVER_TAG" ] || ! newer "$SERVER_TAG" "$old_server"; then SERVER_TAG="$old_server" WEB_TAG="$old_web"; return 0; fi
+    new_web=$(web_versions_for "$SERVER_TAG" | head -n 1)
+    # Without a web client there is none to change.
+    WEB_TAG="${old_web:+${new_web:-$old_web}}"
+    env_set SERVER_IMAGE_TAG "$SERVER_TAG"
+    [ -z "$WEB_TAG" ] || env_set WEB_IMAGE_TAG "$WEB_TAG"
+    say "It goes on with version $SERVER_TAG instead of $old_server."
+}
+
 handle_existing() {
     local state
     [ -f "$DIR/.pennypusher" ] || return 0
@@ -761,6 +778,7 @@ handle_existing() {
     hide_settings
     HOME_ADDRESS=$(home_address); HOME_ADDRESS="${HOME_ADDRESS:+http://$HOME_ADDRESS:$PP_PORT}"
     env_set LOKSTEP_LICENSE_KEY "$LICENSE_KEY"
+    [ "$state" = kept ] || use_newest_version
     versions_of server | cut -f1 | grep -qxF -- "$SERVER_TAG" || fail "Your license doesn't allow server version $SERVER_TAG, which made this data." "Ask us: $SUPPORT"
     PP_ADMIN="${PP_ADMIN:-link}" PP_ADMIN_NAME="${PP_ADMIN_NAME:-admin}"
 }

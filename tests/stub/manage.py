@@ -63,6 +63,8 @@ def log(text):
 
 def init(store):
     if os.environ.get('LOKSTEP_LICENSE_KEY', '').endswith('2') and (DATA / 'refuse').exists():
+        reason = (DATA / 'refuse').read_text().strip() or 'SOMETHING_NEW'
+        print(f'2026-12-31 ERROR lokstep-runtime refused to start: {reason}: a detail', file=sys.stderr, flush=True)
         sys.exit(3)
     data = store.read() or {'users': [], 'migrations': 0, 'machine': str(uuid.uuid4())}
     data['migrations'] = max(data['migrations'], MIGRATIONS)
