@@ -39,7 +39,14 @@ PennyPusher contains software by others, such as Python and nginx. New vulnerabi
 This list is made by a scan of the public images, every week and after each release. We use [Trivy](https://trivy.dev/), so you can run the same check yourself.
 
 <!-- scan:start -->
-There are no published versions yet.
+Last scan: December 31, 2026.
+
+| Version | Critical | High | Medium | Low | Serious, with a fix |
+| --- | --- | --- | --- | --- | --- |
+| Server 2.63.1-beta | 0 | 54 | 107 | 71 | 0 |
+| Web client 3.39.1-beta | 0 | 0 | 0 | 0 | 0 |
+
+"Serious, with a fix" counts the critical and high ones that a newer version of that software repairs. When it is not 0, a new version of PennyPusher is on its way.
 <!-- scan:end -->
 
 ## What you do yourself

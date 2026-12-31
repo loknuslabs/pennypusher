@@ -258,5 +258,272 @@
    ]
   }
  ],
- "versions": []
+ "versions": [
+  {
+   "id": "2.63",
+   "version": "2.63.1",
+   "channel": "beta",
+   "menu": [
+    {
+     "title": "Server settings",
+     "pages": [
+      {
+       "path": "server/2.63/configuration/overview",
+       "title": "Configuration overview",
+       "description": "Two places hold configuration.",
+       "headings": [
+        "Where values come from",
+        "Minimum configuration",
+        "Behavior that surprises people"
+       ]
+      },
+      {
+       "path": "server/2.63/configuration/setup",
+       "title": "Initial setup",
+       "description": "The first start does not serve the API. Setup is finished once, in the web app or in the Django admin wizard at /admin/setup/. Both have the same settings and write…",
+       "headings": [
+        "What the wizard stores",
+        "Where the file is stored",
+        "Set up in the web app",
+        "Set up on the server's own pages",
+        "Existing environment variables",
+        "Change settings later",
+        "Restart from the admin"
+       ]
+      },
+      {
+       "path": "server/2.63/configuration/environment-variables",
+       "title": "Environment variables",
+       "description": "Secrets, the database, Redis, and the license stay in these variables and are read when the process starts. Operator settings are saved by the admin setup wizard.…",
+       "headings": [
+        "Summary",
+        "Core",
+        "SECRET_KEY",
+        "SECRET_KEY_FALLBACKS",
+        "SECRETS_PATH",
+        "LOKSTEP_LICENSE_KEY",
+        "LICENSE_KEY",
+        "DEBUG",
+        "DJANGO_SETTINGS_MODULE",
+        "CONFIG_PATH",
+        "FERNET_KEY",
+        "Database",
+        "LOCAL_DB",
+        "SQLITE_PATH",
+        "DATABASE_PATH",
+        "DB_PATH",
+        "DB_NAME",
+        "DB_USER",
+        "DB_PASSWORD",
+        "DB_HOST",
+        "DB_PORT",
+        "DB_SSL_MODE",
+        "DB_SSL_CA",
+        "Network, CORS and CSRF",
+        "FRONTEND_URLS",
+        "DJANGO_CORS_ALLOWED_ORIGINS",
+        "SERVER_URL",
+        "SERVER_URLS",
+        "SERVER_DOMAIN",
+        "DJANGO_CSRF_TRUSTED_ORIGINS",
+        "Cookies and TLS",
+        "SSL_ENABLED",
+        "TRUSTED_PROXIES",
+        "ALLOWED_HOSTS",
+        "HSTS_SECONDS",
+        "HSTS_INCLUDE_SUBDOMAINS",
+        "HSTS_PRELOAD",
+        "DJANGO_SECURE_SSL_REDIRECT",
+        "SECURE_SSL_REDIRECT",
+        "COOKIE_SAMESITE",
+        "Static and media files",
+        "STATIC_URL",
+        "MEDIA_URL",
+        "MEDIA_ROOT",
+        "MAX_FILE_SIZE",
+        "DOCUMENT_STORAGE_BACKEND",
+        "DOCUMENT_S3_BUCKET",
+        "DOCUMENT_S3_ENDPOINT_URL",
+        "DOCUMENT_S3_REGION",
+        "DOCUMENT_S3_ADDRESSING_STYLE",
+        "DOCUMENT_S3_ACCESS_KEY_ID",
+        "DOCUMENT_S3_SECRET_ACCESS_KEY",
+        "Authentication and two-factor",
+        "LOGIN_RATE_LIMIT",
+        "LOGIN_USERNAME_RATE_LIMIT",
+        "ALLOW_PUBLIC_REGISTRATION",
+        "JWT_ACCESS_TOKEN_LIFETIME_MINUTES",
+        "JWT_REFRESH_TOKEN_LIFETIME_DAYS",
+        "ADMIN_USERNAME",
+        "ADMIN_PASSWORD",
+        "ADMIN_EMAIL",
+        "ADMIN_2FA_REQUIRED",
+        "LOKDOWN_TOTP_ENABLED",
+        "LOKDOWN_PASSKEY_ENABLED",
+        "LOKDOWN_SECURITY_CHANGE_REQUIRES_2FA",
+        "LOKDOWN_REVOKE_SESSIONS_ON_CREDENTIAL_CHANGE",
+        "LOKDOWN_REMEMBER_DEVICE_DAYS",
+        "LOKDOWN_DEVICE_KEY_ENABLED",
+        "LOKDOWN_DEVICE_KEY_ALLOW_STAFF",
+        "LOKDOWN_DEVICE_APPROVAL_ENABLED",
+        "LOKDOWN_DEVICE_APPROVAL_REQUIRE_VERIFICATION",
+        "LOKDOWN_DEVICE_APPROVAL_URL",
+        "LOKDOWN_SOCIALAUTH_ENABLED",
+        "WEBAUTHN_RP_ID",
+        "WEBAUTHN_RP_NAME",
+        "WEBAUTHN_ORIGINS",
+        "WEBAUTHN_ORIGIN",
+        "Data limits",
+        "MAX_HISTORY_VALUE_DAYS",
+        "MAX_QUERY_PAGE_SIZE",
+        "Background tasks and Discord",
+        "REDIS_HOST",
+        "AUTO_PAY_CATCH_UP_LIMIT",
+        "DISCORD_TEST_THROTTLE_RATE",
+        "DISCORD_TEST_COOLDOWN_SECONDS",
+        "Logging and operations",
+        "LOG_LEVEL",
+        "LOG_FORMAT",
+        "PENNYPUSHER_PROFILE",
+        "BACKUP_DIR",
+        "BACKUP_KEEP",
+        "BACKUP_KEEP_DAYS",
+        "AUDIT_KEEP_DAYS",
+        "BACKUP_BEFORE_MIGRATE",
+        "BACKUP_SCHEDULE_ENABLED",
+        "BACKUP_HOUR",
+        "GUNICORN_WORKERS",
+        "GUNICORN_TIMEOUT",
+        "CELERY_CONCURRENCY",
+        "Local server and CLI",
+        "PENNYPUSHER_LOG_LEVEL",
+        "HOST",
+        "PORT",
+        "WORKERS",
+        "Web client container",
+        "PENNYPUSHER_API_URL",
+        "Removed or unsupported variables"
+       ]
+      },
+      {
+       "path": "server/2.63/configuration/integrations",
+       "title": "Integrations",
+       "description": "Optional features are switched on by configuration. REDIS_HOST stays in the environment, the Discord test limits are in the setup wizard, and the keys of banks,…",
+       "headings": [
+        "Redis, Celery and auto-pay",
+        "Discord notifications",
+        "Provider keys",
+        "Social login",
+        "Passkeys (WebAuthn)"
+       ]
+      },
+      {
+       "path": "server/2.63/configuration/security",
+       "title": "Security",
+       "description": "A checklist and explanation of the security-relevant settings. Secrets stay in the environment. Operator settings are confirmed in the setup wizard. Each variable is…",
+       "headings": [
+        "Production checklist",
+        "Authentication",
+        "Two-factor authentication",
+        "Sign-in services",
+        "Bulk export and import",
+        "Staff and superusers",
+        "Signed-in devices",
+        "Secrets and encryption",
+        "Replace the example key",
+        "A forgotten administrator password",
+        "Bank connections",
+        "How long data is kept",
+        "Reverse proxies and TLS",
+        "CORS and CSRF"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Server guides",
+     "pages": [
+      {
+       "path": "server/2.63/guides/bank-sync",
+       "title": "Bank sync",
+       "description": "PennyPusher turns bank transactions into expenses, income, bills and subscription payments. Every source (a provider) produces the same normalized transactions and…",
+       "headings": [
+        "File import",
+        "Duplicates",
+        "Plaid (bring your own keys)",
+        "1. Try the sandbox",
+        "2. Ask for Production access",
+        "3. Fill in the app profile",
+        "4. Choose your use cases",
+        "5. Banks with their own sign-in page",
+        "6. Switch to Production",
+        "Disconnect a bank",
+        "Running Plaid safely",
+        "Plaid's security questions"
+       ]
+      },
+      {
+       "path": "server/2.63/guides/ai-assistants",
+       "title": "AI assistants",
+       "description": "There are two ways to use AI with PennyPusher, both off until someone turns them on:",
+       "headings": [
+        "AI chat",
+        "What it needs",
+        "Addresses of other services",
+        "What is kept",
+        "Outside assistants (MCP)",
+        "Turning it on",
+        "The endpoint",
+        "For people using it"
+       ]
+      },
+      {
+       "path": "server/2.63/guides/security-policy-template",
+       "title": "Security policy template",
+       "description": "A starting point for the owner of a small, self-hosted installation who needs written policies, for example because Plaid asks for them. It is not legal advice.",
+       "headings": [
+        "Information security policy",
+        "Access control policy",
+        "Data retention and deletion policy",
+        "Approval and review"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Server reference",
+     "pages": [
+      {
+       "path": "server/2.63/reference/api-errors",
+       "title": "API errors",
+       "description": "Every error from the API comes back in one shape, whatever the endpoint.",
+       "headings": [
+        "Status codes",
+        "What changed for clients"
+       ]
+      },
+      {
+       "path": "server/2.63/reference/release-notes",
+       "title": "Release notes",
+       "description": "Versions are MAJOR.MINOR.PATCH. The image of a beta version ends in -beta.",
+       "headings": [
+        "Upgrading between versions",
+        "2.63.1",
+        "2.63.0"
+       ]
+      },
+      {
+       "path": "server/2.63/reference/third-party-licenses",
+       "title": "Third-party licenses",
+       "description": "PennyPusher includes software made by others, under their own licenses. Each product carries the notices for what is in it.",
+       "headings": [
+        "Source code of GPL and LGPL packages",
+        "Adding a dependency"
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
 }
