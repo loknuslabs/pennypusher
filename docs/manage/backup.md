@@ -50,7 +50,7 @@ A backup only fits the version that made it. If PennyPusher has been updated sin
 
 1. On the old computer, make a backup. Copy that file and `.env` to a USB drive or another safe place.
 2. [Uninstall](uninstall.md) PennyPusher there and choose to delete the data. That frees your license for the new computer.
-3. On the new computer, install the **same version** as before, such as `--server-version 2.63.0-beta`. Skip the setup in the browser.
+3. On the new computer, install the **same version** as before, such as `--server-version 2.63.1-beta`. Skip the setup in the browser.
 4. Copy the backup into `data/backups` in PennyPusher's folder. On Linux: `sudo chown 1000:1000 <file>`
 5. Restore it as above.
 6. If the address has changed, sign in at the new computer itself and change it in **Settings → Server settings**.
