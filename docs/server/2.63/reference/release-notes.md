@@ -12,6 +12,15 @@ Versions are `MAJOR.MINOR.PATCH`. The image of a beta version ends in `-beta`.
 4. Pull the new images and recreate the stack. The Compose `init` service applies migrations once. The API
    container does not migrate on startup.
 
+## 2.63.2
+
+**New installations work.** 2.63.1 stopped on a new, empty database with "refused to start:
+INSTALLATION_ID_UNAVAILABLE", whatever the license was. Servers that already ran were not affected. There are no
+migrations.
+
+If 2.63.1 stopped like that for you, download the install script again and run it. It goes on where it stopped, with this
+version, and nothing has to be deleted.
+
 ## 2.63.1
 
 The first version for beta testers. It works the same as 2.63.0 and has everything listed there. 2.63.0 itself was never

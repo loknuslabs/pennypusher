@@ -1,7 +1,7 @@
 {
-  "version": "2.63.1",
+  "version": "2.63.2",
   "channel": "beta",
-  "published": "2026-12-31",
+  "published": "2027-01-01",
   "pages": [
     "configuration/overview.md",
     "configuration/setup.md",
