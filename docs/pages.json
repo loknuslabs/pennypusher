@@ -272,7 +272,7 @@
  "versions": [
   {
    "id": "2.63",
-   "version": "2.63.1",
+   "version": "2.63.2",
    "channel": "beta",
    "menu": [
     {
@@ -519,6 +519,7 @@
        "description": "Versions are MAJOR.MINOR.PATCH. The image of a beta version ends in -beta.",
        "headings": [
         "Upgrading between versions",
+        "2.63.2",
         "2.63.1",
         "2.63.0"
        ]
