@@ -22,8 +22,10 @@ param(
     [string]$WebVersion,
     # Where PennyPusher is. Without it: the folder of this script.
     [string]$Dir,
-    # Don't ask anything.
+    # Don't ask anything. It also uses the newest version of this script.
     [switch]$Yes,
+    # Use this script, also when there is a newer version of it.
+    [switch]$KeepScript,
     # With -Yes: if going back needs it, PennyPusher's tables in an external database may be deleted and filled again
     # from the backup.
     [switch]$ResetExternalDatabase,
@@ -175,6 +177,46 @@ function Start-Rollback {
     Good "PennyPusher runs version $(Get-EnvValue 'SERVER_IMAGE_TAG') again"
 }
 
+# The scripts and setup files of this release, when PennyPusher itself is up to date. Otherwise a mistake in them would stay
+# until the next version of PennyPusher.
+function Update-SetupFiles {
+    $known = Get-Mark 'installer'
+    if (-not (Test-Release $InstallerVersion) -or ((Test-Release $known) -and -not (Test-Newer $InstallerVersion $known))) { return }
+    if ((Get-Mark 'setup') -eq "failed-$InstallerVersion") { return }
+    Get-Bundle
+    $before = Join-Path $script:Work 'before'
+    [void](New-Item -ItemType Directory -Path $before)
+    $files = 'compose.yml', 'nginx.conf.template'
+    foreach ($name in $files + '.pennypusher') { Copy-Item -LiteralPath (Join-Path $script:Dir $name) -Destination $before }
+    # When this is stopped halfway, the files are new already, but what runs isn't.
+    $changed = (Get-Mark 'setup') -eq 'changing'
+    Set-Mark 'setup' 'changing'
+    Install-Files (Get-Mark 'database')
+    foreach ($name in $files) {
+        if ((Get-FileHash -LiteralPath (Join-Path $script:Dir $name)).Hash -ne (Get-FileHash -LiteralPath (Join-Path $before $name)).Hash) { $changed = $true }
+    }
+    # Somebody may have stopped PennyPusher. It then starts with the new files the next time.
+    if ($changed -and (Get-ServerState)) {
+        Say 'The setup files are newer. PennyPusher is away for a moment.'
+        if (-not (Restart-WithFiles ($script:NowServer -replace '-beta$', ''))) {
+            Write-ContainerLogs
+            foreach ($name in $files + '.pennypusher') { Copy-Item -LiteralPath (Join-Path $before $name) -Destination (Join-Path $script:Dir $name) -Force }
+            # Otherwise a scheduled update would try this again every night.
+            Set-Mark 'setup' "failed-$InstallerVersion"
+            if (-not (Restart-WithFiles)) { Fail "The new setup files don't work here, and PennyPusher doesn't start with the old ones either." @('Your data is not affected. Please send us the file below.') }
+            Fail "The new setup files don't work here. PennyPusher runs with the old ones again." @('Please send us the file below.')
+        }
+    }
+    Set-Mark 'setup' 'done'
+    Set-Mark 'installer' $InstallerVersion
+    Good "The scripts and setup files are version $InstallerVersion"
+}
+
+# The proxy only reads its file when it starts.
+function Restart-WithFiles([string]$Version = '') {
+    (Invoke-ComposeLogged @('up', '-d', '--remove-orphans')) -and (Invoke-ComposeLogged @('restart', 'proxy')) -and ((Wait-Ready $Version) -eq 0)
+}
+
 if ($Help) { Get-Help $PSCommandPath -Detailed; exit 0 }
 if ($Yes -or $env:PP_YES) { $Yes = $true; $script:Interactive = $false }
 New-Work
@@ -187,12 +229,18 @@ Complete-Started
 $script:NowServer = Get-EnvValue 'SERVER_IMAGE_TAG'
 $script:NowWeb = if (Get-EnvValue 'WEB_UPSTREAM') { '' } else { Get-EnvValue 'WEB_IMAGE_TAG' }
 
+# Going back has to work without internet, and with the script that made the backup.
 if ($Rollback) { Start-Rollback; Remove-Work; exit 0 }
+# The new script runs in a temporary folder, so it can't find PennyPusher beside it.
+$options = [hashtable]$PSBoundParameters
+$options['Dir'] = $script:Dir
+Use-NewestScript 'update.ps1' $options ([bool]$Check)
 
 if (-not (Test-License $script:LicenseKey)) { Fail "Your license doesn't work any more." @("Look it up at $Portal, or write to $Support. PennyPusher was not changed.") }
 Select-Update
 if ($script:ServerTag -eq $script:NowServer -and $script:WebTag -eq $script:NowWeb) {
     Good "You have the newest version: server $($script:NowServer)$(if ($script:NowWeb) { ", web $($script:NowWeb)" })"
+    if (-not $Check) { Update-SetupFiles }
     Remove-Work
     exit 0
 }

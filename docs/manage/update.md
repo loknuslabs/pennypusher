@@ -28,6 +28,35 @@ PennyPusher is away for a few minutes. The script:
 
 The script never moves you from a stable version to a beta by itself.
 
+### The script updates itself
+
+The install and update scripts get better too. At the start, they ask GitHub for the newest version of themselves. If there is one, they offer to go on with it. You don't have to start again.
+
+- With `--yes`, they use the newest one without asking. To stay with the one you have, for example because you read it first, add `--keep-script`. On Windows, that's `-KeepScript`.
+- If PennyPusher itself is up to date, the script still renews its files in PennyPusher's folder. Did something change in how the parts of PennyPusher work together? Then it's away for a moment. A `compose.yml` that you changed is left alone.
+- GitHub sees the address of your computer, as with every download. The script sends nothing about you or your license there.
+- Going back to an older version never looks for a newer script, so it also works without internet.
+
+### If your scripts are version 1.0.2 or older
+
+Those don't look for a newer one yet. They get it with your next update. To have it now, download the update script once and run it:
+
+=== "Linux and macOS"
+
+    ```bash
+    curl -fsSLO https://github.com/loknuslabs/pennypusher/releases/latest/download/update.sh
+    bash update.sh
+    ```
+
+=== "Windows"
+
+    ```powershell
+    irm https://github.com/loknuslabs/pennypusher/releases/latest/download/update.ps1 -OutFile update.ps1
+    powershell -ExecutionPolicy Bypass -File update.ps1
+    ```
+
+Is PennyPusher in a folder of your own? Add `--dir` and that folder, or `-Dir` on Windows.
+
 ## Go back
 
 Is something wrong after an update? This brings back the version from before, with the data from just before the update:

@@ -56,6 +56,7 @@ Other
   --backup-hour HOUR      0 to 23, UTC. Without it: 3.
   --yes                   Don't ask anything. Stops where an answer is missing.
   --install-docker        With --yes on Linux: install Docker when it is missing.
+  --keep-script           Use this script, also when there is a newer version of it.
   --help
 TEXT
 }
@@ -64,7 +65,7 @@ TEXT
 NAMES="LICENSE_KEY LICENSE_FILE ACCEPT_TERMS SERVER_VERSION WEB_VERSION SERVER_ONLY DIR DOCUMENTS_DIR BACKUPS_DIR PORT
 ADDRESS HTTPS_ADDRESS THIS_COMPUTER_ONLY DATABASE DB_HOST DB_PORT DB_NAME DB_USER DB_PASSWORD DB_PASSWORD_FILE
 DB_ENCRYPTION DB_CERTIFICATE STORAGE S3_BUCKET S3_ENDPOINT S3_REGION S3_KEY_ID S3_SECRET S3_SECRET_FILE ADMIN ADMIN_NAME
-BACKUP_HOUR YES INSTALL_DOCKER"
+BACKUP_HOUR YES INSTALL_DOCKER KEEP_SCRIPT"
 
 # setting NAME: what was given for it, from an option, the environment or the settings file.
 setting() { local name="PP_$1"; printf '%s' "${!name:-}"; }
@@ -88,7 +89,8 @@ read_options() {
     while [ $# -gt 0 ]; do
         case "$1" in
             --help | -h) usage; exit 0 ;;
-            --yes | --accept-terms | --server-only | --this-computer-only | --install-docker)
+            --yes | --accept-terms | --server-only | --this-computer-only | --install-docker | \
+                --keep-script)
                 name=$(printf '%s' "${1#--}" | tr 'a-z-' 'A-Z_')
                 printf -v "PP_$name" yes
                 ;;
@@ -789,9 +791,10 @@ main() {
     check_settings
     printf '\n%sPennyPusher%s installer %s\n' "$BOLD" "$PLAIN" "$INSTALLER_VERSION"
     say "This checks your license, asks a few questions, and installs PennyPusher with Docker."
-    say "Nothing is downloaded before your license works and you accept the terms. You can stop at any time with Ctrl-C."
+    say "PennyPusher is only downloaded once your license works and you accept the terms. Stop at any time with Ctrl-C."
     make_work_folder
     check_computer
+    use_newest_script install.sh "$@"
 
     title "License"
     ask_license

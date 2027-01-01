@@ -21,6 +21,8 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from fake_github import Releases
+
 ROOT = Path(__file__).resolve().parent.parent
 SERVER = 'ghcr.io/loknuslabs/pennypusher-background-services'
 WEB = 'ghcr.io/loknuslabs/pennypusher-web-client'
@@ -469,6 +471,77 @@ def questions(test):
     test.say('removed after a second thought')
 
 
+def newer_scripts(test):
+    """A newer release of the scripts: for the next update, and while PennyPusher itself is up to date."""
+    github = Releases(test.home / 'github')
+    try:
+        broken = lambda text: text + '\nthis is not for nginx\n'  # noqa: E731
+        for version, nginx in (('9.0.0', None), ('9.0.1', lambda text: text.replace('server {', 'server {\n    add_header X-Setup new always;', 1)), ('9.0.2', broken)):
+            github.publish(version, nginx, latest=version == '9.0.0')
+
+        def newest(version):
+            (github.folder / 'latest/download/VERSION').write_text(f'{version}\n')
+
+        def header():
+            with urllib.request.urlopen(f'http://localhost:{test.port}/', timeout=20) as answer:
+                return answer.headers.get('X-Setup')
+
+        # As for everyone else: the files come from the releases.
+        online = {'PP_RELEASES': github.link, 'PP_BUNDLE': ''}
+        kind = 'sh' if SHELL == 'bash' else 'ps1'
+        first = github.folder / 'download/v9.0.0'
+        script = lambda: (test.folder / f'update.{kind}').read_text(encoding='utf-8-sig')  # noqa: E731
+        mark = lambda: (test.folder / '.pennypusher').read_text()  # noqa: E731
+        test.hide('2.64.0', '2.65.0')
+        test.script(
+            'install', '--yes', '--accept-terms', '--dir', test.folder, '--port', test.port, '--database', 'sqlite',
+            # install.ps1 only runs on another system than Windows with a bundle.
+            folder=first, **{**online, **({} if SHELL == 'bash' else {'PP_BUNDLE': first / 'bundle'})}
+        )
+        assert '9.0.0' in script() and 'installer=9.0.0' in mark() and header() is None
+
+        # Nothing new anywhere: nothing is downloaded.
+        asked = len(github.asked)
+        output = test.script('update', '--yes', folder=test.folder, **online)
+        assert 'newest version' in output and [*github.asked[asked:]] == ['/latest/download/VERSION'], github.asked[asked:]
+
+        # Only the scripts are newer. Looking changes nothing, and an older script is allowed.
+        newest('9.0.1')
+        output = test.script('update', '--check', folder=test.folder, **online)
+        assert 'newer version of this script: 9.0.1' in output and '9.0.0' in script(), output
+        test.script('update', '--yes', '--keep-script', folder=test.folder, **online)
+        assert '9.0.0' in script() and header() is None
+        output = test.script('update', '--yes', folder=test.folder, **online)
+        assert 'setup files are version 9.0.1' in output and '9.0.1' in script() and 'installer=9.0.1' in mark(), output
+        assert header() == 'new' and test.version() == '2.63.0' and test.users() is not None
+        test.check_files()
+        assert 'setup files' not in test.script('update', '--yes', folder=test.folder, **online)
+        test.say('new setup files while nothing else is new')
+
+        # Setup files that don't work are put back, and aren't tried again every night.
+        newest('9.0.2')
+        output = test.script('update', '--yes', folder=test.folder, ok=False, **online, PP_WAIT_SECONDS=25)
+        assert 'runs with the old ones again' in output and header() == 'new' and 'installer=9.0.1' in mark(), output
+        test.check_files()
+        assert 'newest version' in test.script('update', '--yes', folder=test.folder, **online)
+        test.say('survived broken setup files')
+
+        # With a new version of PennyPusher, the new script does the whole update. Going back asks nobody.
+        newest('9.0.1')
+        github.publish('9.0.3')
+        test.hide('2.65.0')
+        output = test.script('update', '--yes', folder=test.folder, **online)
+        assert 'Going on with version 9.0.3' in output and test.version() == '2.64.0', output
+        assert '9.0.3' in script() and 'installer=9.0.3' in mark() and header() is None
+        newest('9.0.4')
+        asked = len(github.asked)
+        test.script('update', '--rollback', '--yes', folder=test.folder, **online)
+        assert test.version() == '2.63.0' and len(github.asked) == asked
+        test.say('updated and went back with newer scripts')
+    finally:
+        github.close()
+
+
 # --- getting ready ----------------------------------------------------------------------------------------------------
 
 
@@ -493,7 +566,7 @@ def build_images():
     tag_images()
 
 
-SCENARIOS = [sqlite, mariadb, external, refusals, questions]
+SCENARIOS = [sqlite, mariadb, external, refusals, questions, newer_scripts]
 
 
 def main():

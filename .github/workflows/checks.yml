@@ -28,6 +28,10 @@ jobs:
         run: |
           scripts/build.sh
           shellcheck --severity warning dist/*.sh scripts/*.sh tests/*.sh
+      - name: Scripts that look for a newer version
+        run: |
+          scripts/build.sh 0.0.0-test
+          python3 tests/test_newest.py
       - name: PowerShell scripts
         shell: pwsh
         run: |
@@ -86,6 +90,7 @@ jobs:
         run: |
           scripts/build.sh 0.0.0-test
           python tests/test_windows.py
+          python tests/test_newest.py
 
   kubernetes:
     name: Kubernetes

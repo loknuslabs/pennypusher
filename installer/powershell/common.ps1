@@ -503,25 +503,76 @@ function Get-WebTagsFor([string]$ServerTag) {
 
 # --- Files of a release -----------------------------------------------------------------------------------------------
 
-function Save-File([string]$Link, [string]$Path) {
-    Add-LogLine "GET $Link"
-    try { Invoke-WebRequest -Uri $Link -OutFile $Path -UseBasicParsing -TimeoutSec 120 } catch {
-        Add-LogLine "$_"
-        Fail 'The files of PennyPusher could not be downloaded from GitHub.' @('Check your internet connection and try again.')
-    }
+# A build that was never published has no files on GitHub.
+function Test-Release([string]$Version) { $Version -match '^\d+\.\d+\.\d+$' }
+
+# Saves a file of a release and compares it with the checksum that was published. Gives 'ok', 'no answer' or 'wrong'.
+function Save-ReleaseFile([string]$Version, [string]$Name, [string]$Path) {
+    $from = "$Releases/download/v$Version"
+    $checksums = Join-Path $script:Work 'checksums'
+    Add-LogLine "GET $from/$Name"
+    try {
+        Invoke-WebRequest -Uri "$from/$Name" -OutFile $Path -UseBasicParsing -TimeoutSec 120
+        Invoke-WebRequest -Uri "$from/SHA256SUMS" -OutFile $checksums -UseBasicParsing -TimeoutSec 60
+    } catch { Add-LogLine "$_"; return 'no answer' }
+    $expected = Read-Lines $checksums | Where-Object { $_ -match '^(\S+) [ *](.+)$' -and $Matches[2] -eq $Name } | ForEach-Object { ($_ -split ' ')[0] }
+    if ($expected -and $expected -eq (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash) { 'ok' } else { 'wrong' }
 }
 
-# Downloads the bundle with the Compose files and scripts and checks it. It is then in the folder "bundle".
+# Goes on with the newest version of this script, if there is one and the person wants it, and ends with it. Without
+# internet or with a broken download, this script goes on. $Options are the ones it was started with.
+function Use-NewestScript([string]$Name, [hashtable]$Options, [bool]$OnlyLook = $false) {
+    if ($env:PP_KEEP_SCRIPT -or $Options['KeepScript'] -or -not (Test-Release $InstallerVersion)) { return }
+    $file = Join-Path $script:Work 'newest'
+    $newest = ''
+    try {
+        Invoke-WebRequest -Uri "$Releases/latest/download/VERSION" -OutFile $file -UseBasicParsing -TimeoutSec 5
+        $newest = "$(Read-Lines $file | Select-Object -First 1)".Trim()
+    } catch { Add-LogLine "$_" }
+    if (-not (Test-Release $newest)) {
+        Note "GitHub didn't say whether there is a newer version of this script. Going on with this one, $InstallerVersion."
+        return
+    }
+    if (-not (Test-Newer $newest $InstallerVersion)) { return }
+    Say "There is a newer version of this script: $newest. This is $InstallerVersion."
+    # Only looking must not change anything.
+    if ($OnlyLook) { return }
+    if ($script:Interactive -and -not (Ask-YesNo 'Use the new one?' $true)) { return }
+    $path = Join-Path $script:Work $Name
+    if ((Save-ReleaseFile $newest $Name $path) -ne 'ok') {
+        Warn 'The new one could not be downloaded, or is not what was published. Going on with this one.'
+        return
+    }
+    Say "Going on with version $newest"
+    $before = $env:PP_KEEP_SCRIPT, $env:PP_TEST_ANSWERS
+    $code = 1
+    try {
+        # It doesn't look for a newer one again. And a test gives it what it has not answered yet.
+        $env:PP_KEEP_SCRIPT = 'yes'
+        if ($null -ne $script:Answers) {
+            $env:PP_TEST_ANSWERS = Join-Path $script:Work 'answers'
+            Write-Lines $env:PP_TEST_ANSWERS @($script:Answers.ToArray())
+        }
+        $global:LASTEXITCODE = 0
+        & $path @Options
+        $code = $global:LASTEXITCODE
+    } finally {
+        # These would stay for everything else in the same window.
+        $env:PP_KEEP_SCRIPT, $env:PP_TEST_ANSWERS = $before
+        Remove-Work
+    }
+    exit $code
+}
+
+# Downloads the bundle with the Compose files and scripts and checks it. It is then in the folder "bundle". It is the one
+# of the same release as this script, because they are made for each other.
 function Get-Bundle {
     $target = Join-Path $script:Work 'bundle'
     if ($env:PP_BUNDLE) { Copy-Item -LiteralPath $env:PP_BUNDLE -Destination $target -Recurse -Force; return }
     $archive = Join-Path $script:Work 'pennypusher.zip'
-    $checksums = Join-Path $script:Work 'checksums'
-    Save-File "$Releases/latest/download/pennypusher.zip" $archive
-    Save-File "$Releases/latest/download/SHA256SUMS" $checksums
-    $expected = Read-Lines $checksums | Where-Object { $_ -match '^(\S+) [ *]pennypusher\.zip$' } | ForEach-Object { $Matches[1] }
-    if (-not $expected -or $expected -ne (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash) {
-        Fail 'The downloaded files are not what was published, so they were not used.' @("Try again later. If it happens again, tell us: $Support")
+    switch (Save-ReleaseFile $InstallerVersion 'pennypusher.zip' $archive) {
+        'no answer' { Fail 'The files of PennyPusher could not be downloaded from GitHub.' @('Check your internet connection and try again.') }
+        'wrong' { Fail 'The downloaded files are not what was published, so they were not used.' @("Try again later. If it happens again, tell us: $Support") }
     }
     Expand-Archive -LiteralPath $archive -DestinationPath $target
 }

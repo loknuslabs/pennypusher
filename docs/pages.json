@@ -106,6 +106,8 @@
      "description": "On macOS, the folder is ~/Library/Application\\ Support/PennyPusher.",
      "headings": [
       "Update",
+      "The script updates itself",
+      "If your scripts are version 1.0.2 or older",
       "Go back",
       "Updating by hand",
       "Going back by hand"

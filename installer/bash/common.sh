@@ -571,20 +571,64 @@ newest_pair() {
 
 # --- Files of a release -----------------------------------------------------------------------------------------------
 
-# Downloads the bundle with the Compose files and scripts and checks it. It is then in $WORK/bundle.
+# A build that was never published has no files on GitHub.
+is_release() { case "$1" in '' | *[!0-9.]*) return 1 ;; *.*.*) return 0 ;; *) return 1 ;; esac; }
+
+# save_release_file VERSION NAME FILE: with the checksum that was published. 1 when it can't be downloaded, 2 when it is
+# not what was published.
+save_release_file() {
+    local from="$RELEASES/download/v$1" expected
+    run curl -fsSL --retry 2 --max-time 120 -o "$3" "$from/$2" \
+        && run curl -fsSL --retry 2 --max-time 60 -o "$WORK/checksums" "$from/SHA256SUMS" || return 1
+    expected=$(awk -v name="$2" '$2 == name || $2 == "*" name { print $1 }' "$WORK/checksums")
+    [ -n "$expected" ] && [ "$expected" = "$(sha256 "$3")" ] || return 2
+}
+
+# use_newest_script NAME OPTIONS...: goes on with the newest version of this script, if there is one and the person
+# wants it. Without internet or with a broken download, it goes on with this one.
+use_newest_script() {
+    local name="$1" newest status
+    shift
+    [ -z "${PP_KEEP_SCRIPT:-}" ] && is_release "$INSTALLER_VERSION" || return 0
+    newest=$(curl -fsSL --max-time 5 "$RELEASES/latest/download/VERSION" 2>/dev/null | tr -d '\r\n')
+    if ! is_release "$newest"; then
+        note "GitHub didn't say whether there is a newer version of this script. Going on with this one, $INSTALLER_VERSION."
+        return 0
+    fi
+    newer "$newest" "$INSTALLER_VERSION" || return 0
+    say "There is a newer version of this script: $newest. This is $INSTALLER_VERSION."
+    # Only looking must not change anything.
+    [ -z "${CHECK:-}" ] || return 0
+    if [ "$INTERACTIVE" = yes ]; then yes_no "Use the new one?" y || return 0; fi
+    if ! save_release_file "$newest" "$name" "$WORK/$name"; then
+        warn "The new one could not be downloaded, or is not what was published. Going on with this one."
+        return 0
+    fi
+    say "Going on with version $newest"
+    # What a test has not answered yet.
+    if [ -n "${PP_TEST_ANSWERS:-}" ]; then cat <&3 >"$WORK/answers"; export PP_TEST_ANSWERS="$WORK/answers"; fi
+    # Ctrl-C reaches the new script too, which then says what it has to. It doesn't look for a newer one again.
+    trap : INT TERM
+    PP_KEEP_SCRIPT=yes bash "$WORK/$name" "$@"
+    status=$?
+    LOG=""
+    exit $status
+}
+
+# Downloads the bundle with the Compose files and scripts and checks it. It is then in $WORK/bundle. It is the one of the
+# same release as this script, because they are made for each other.
 get_bundle() {
-    local expected
     mkdir -p "$WORK/bundle"
     if [ -n "${PP_BUNDLE:-}" ]; then
         cp -R "$PP_BUNDLE/." "$WORK/bundle/" || fail "There is no bundle at $PP_BUNDLE."
         return 0
     fi
-    run curl -fsSL --retry 2 --max-time 120 -o "$WORK/bundle.tar.gz" "$RELEASES/latest/download/pennypusher.tar.gz" \
-        && run curl -fsSL --retry 2 --max-time 60 -o "$WORK/checksums" "$RELEASES/latest/download/SHA256SUMS" \
-        || fail "The files of PennyPusher could not be downloaded from GitHub." "Check your internet connection and try again."
-    expected=$(awk '$2 == "pennypusher.tar.gz" || $2 == "*pennypusher.tar.gz" { print $1 }' "$WORK/checksums")
-    [ -n "$expected" ] && [ "$expected" = "$(sha256 "$WORK/bundle.tar.gz")" ] \
-        || fail "The downloaded files are not what was published, so they were not used." "Try again later. If it happens again, tell us: $SUPPORT"
+    save_release_file "$INSTALLER_VERSION" pennypusher.tar.gz "$WORK/bundle.tar.gz"
+    case $? in
+        0) ;;
+        1) fail "The files of PennyPusher could not be downloaded from GitHub." "Check your internet connection and try again." ;;
+        *) fail "The downloaded files are not what was published, so they were not used." "Try again later. If it happens again, tell us: $SUPPORT" ;;
+    esac
     tar -xzf "$WORK/bundle.tar.gz" -C "$WORK/bundle" || fail "The downloaded files can't be opened."
 }
 

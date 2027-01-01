@@ -15,7 +15,8 @@ Updates PennyPusher. It makes a backup first, and puts everything back if the ne
   --server-version V    This version instead of the newest one your license allows.
   --web-version V
   --dir FOLDER          Where PennyPusher is. Without it: the folder of this script.
-  --yes                 Don't ask anything.
+  --yes                 Don't ask anything. It also uses the newest version of this script.
+  --keep-script         Use this script, also when there is a newer version of it.
   --reset-external-database
                         With --yes: if going back needs it, PennyPusher's tables in an external database may
                         be deleted and filled again from the backup.
@@ -32,6 +33,7 @@ read_options() {
             --check) CHECK=yes ;;
             --rollback) ROLLBACK=yes ;;
             --yes) YES=yes ;;
+            --keep-script) PP_KEEP_SCRIPT=yes ;;
             --reset-external-database) RESET_EXTERNAL=yes ;;
             --server-version | --web-version | --dir)
                 [ $# -ge 2 ] || fail "$1 needs a value."
@@ -203,6 +205,41 @@ put_everything_back() {
     fail "The update did not work. PennyPusher runs version $(env_get SERVER_IMAGE_TAG) again, with all your data." "Please send us the file below."
 }
 
+# The scripts and setup files of this release, when PennyPusher itself is up to date. Otherwise a mistake in them would
+# stay until the next version of PennyPusher.
+refresh_files() {
+    local known name changed=""
+    known=$(mark_get installer)
+    is_release "$INSTALLER_VERSION" || return 0
+    ! is_release "$known" || newer "$INSTALLER_VERSION" "$known" || return 0
+    [ "$(mark_get setup)" != "failed-$INSTALLER_VERSION" ] || return 0
+    get_bundle
+    mkdir -p "$WORK/before"
+    for name in compose.yml nginx.conf.template .pennypusher; do cp "$DIR/$name" "$WORK/before/"; done
+    # When this is stopped halfway, the files are new already, but what runs isn't.
+    [ "$(mark_get setup)" != changing ] || changed=yes
+    mark_set setup changing
+    place_files "$(mark_get database)"
+    for name in compose.yml nginx.conf.template; do cmp -s "$DIR/$name" "$WORK/before/$name" || changed=yes; done
+    # Somebody may have stopped PennyPusher. It then starts with the new files the next time.
+    if [ -n "$changed" ] && [ -n "$(server_state)" ]; then
+        say "The setup files are newer. PennyPusher is away for a moment."
+        if ! run dc up -d --remove-orphans || ! run dc restart proxy || ! wait_until_ready "${NOW_SERVER%-beta}"; then
+            log "$(dc ps -a 2>&1)"
+            log "$(dc logs --no-color --tail 80 2>&1)"
+            for name in compose.yml nginx.conf.template .pennypusher; do cp "$WORK/before/$name" "$DIR/"; done
+            # Otherwise a scheduled update would try this again every night.
+            mark_set setup "failed-$INSTALLER_VERSION"
+            run dc up -d --remove-orphans && run dc restart proxy && wait_until_ready \
+                || fail "The new setup files don't work here, and PennyPusher doesn't start with the old ones either." "Your data is not affected. Please send us the file below."
+            fail "The new setup files don't work here. PennyPusher runs with the old ones again." "Please send us the file below."
+        fi
+    fi
+    mark_set setup done
+    mark_set installer "$INSTALLER_VERSION"
+    good "The scripts and setup files are version $INSTALLER_VERSION"
+}
+
 main() {
     local status oldest_server oldest_web
     read_options "$@"
@@ -216,12 +253,16 @@ main() {
     NOW_SERVER=$(env_get SERVER_IMAGE_TAG) NOW_WEB=$(env_get WEB_IMAGE_TAG)
     [ -z "$(env_get WEB_UPSTREAM)" ] || NOW_WEB=""
 
+    # Going back has to work without internet, and with the script that made the backup.
     if [ -n "$ROLLBACK" ]; then rollback; return 0; fi
+    # The new script runs in a temporary folder, so it can't find PennyPusher beside it.
+    use_newest_script update.sh "$@" --dir "$DIR"
 
     check_license || fail "Your license doesn't work any more." "Look it up at $PORTAL, or write to $SUPPORT. PennyPusher was not changed."
     choose_update
     if [ "$SERVER_TAG" = "$NOW_SERVER" ] && [ "$WEB_TAG" = "$NOW_WEB" ]; then
         good "You have the newest version: server $NOW_SERVER${NOW_WEB:+, web $NOW_WEB}"
+        [ -n "$CHECK" ] || refresh_files
         return 0
     fi
     title "Update"

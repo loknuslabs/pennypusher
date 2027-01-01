@@ -34,4 +34,6 @@ cp compose/compose.*.yml compose/nginx.conf.template compose/.env.example dist/b
 cp dist/update.* dist/uninstall.* dist/bundle/
 COPYFILE_DISABLE=1 tar -czf dist/pennypusher.tar.gz -C dist/bundle .
 python3 -I -c "import shutil; shutil.make_archive('dist/pennypusher', 'zip', 'dist/bundle')"
+# What the scripts ask for, to see whether they are the newest.
+printf '%s\n' "$version" >dist/VERSION
 cd dist && { if command -v sha256sum >/dev/null; then sha256sum -- *.sh *.ps1 *.tar.gz *.zip; else shasum -a 256 -- *.sh *.ps1 *.tar.gz *.zip; fi; } 2>/dev/null >SHA256SUMS || true
