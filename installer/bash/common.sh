@@ -403,8 +403,9 @@ manage_alone() { dc run --rm --no-deps -T --entrypoint python api manage.py "$@"
 
 local_address() { printf 'http://localhost:%s' "$(env_get PORT)"; }
 
-# Whether any part of PennyPusher runs or tries to. It can take minutes to answer, and somebody may have stopped it.
-is_running() { [ -n "$(dc ps --quiet --status running --status restarting 2>/dev/null)" ]; }
+# Whether PennyPusher runs or tries to. It can take minutes to answer. While somebody restores a backup by hand, only its
+# database runs.
+is_running() { [ -n "$(dc ps --quiet --status running --status restarting api 2>/dev/null)" ]; }
 
 # The proxy only reads its file when it starts. Somebody with a proxy of their own may have taken it out.
 restart_with_files() {
@@ -657,8 +658,8 @@ is_ours() {
     [ -f "$DIR/$1" ] || return 0
     now=$(sha256 "$DIR/$1") known=$(mark_get "$2")
     [ "$now" != "$(sha256 "$3")" ] || return 0
-    # Versions up to 1.0.2 didn't write down which nginx.conf.template they put there. These are the ones they had.
-    [ -n "$known" ] || [ "$2" != nginx_sum ] || known="9e5c4e0debcc7f8c1cdf4b4ab1087f9093dda8f26814168d87e63df876e46369 44cc47548c1e40d8ce23a29e984d08007ebe2317af19de1ef9d8447f6cf661d3"
+    # Versions up to 1.0.2 didn't write down which nginx.conf.template they put there. It was one of a release.
+    [ -n "$known" ] || [ "$2" != nginx_sum ] || known="@NGINX_SUMS@"
     [ -n "$known" ] || return 0
     case " $known " in *" $now "*) return 0 ;; esac
     return 1

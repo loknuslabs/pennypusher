@@ -1,0 +1,4 @@
+# The SHA-256 of every nginx.conf.template that a release had. With these, the scripts know whether somebody changed theirs.
+# scripts/build.sh stops when the newest one is missing here. Add its line, and keep the old ones.
+9e5c4e0debcc7f8c1cdf4b4ab1087f9093dda8f26814168d87e63df876e46369
+44cc47548c1e40d8ce23a29e984d08007ebe2317af19de1ef9d8447f6cf661d3

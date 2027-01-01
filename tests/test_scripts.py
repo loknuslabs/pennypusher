@@ -563,16 +563,18 @@ def newer_scripts(test):
         marks.write_text(mark().replace('setup=failed-9.0.2', 'setup=finished'))
         test.cut_off(away, 'update', '--yes', folder=test.folder, **online)
         assert 'not for nginx' in (test.folder / 'nginx.conf.template').read_text() and 'setup=changing' in mark()
-        output = test.script('update', '--yes', folder=test.folder, ok=False, **online, PP_WAIT_SECONDS=25)
-        assert 'runs with the old ones again' in output and header() == 'one' and 'installer=9.0.1' in mark(), output
-        assert not (test.folder / 'setup-before').exists()
+        # A good version came out in between: the old files come back first, and then it is as if nothing happened.
+        github.publish('9.0.3', says('three'))
+        output = test.script('update', '--check', folder=test.folder, **online)
+        assert 'Putting the old ones back first' in output and header() == 'one' and 'setup=finished' in mark(), output
+        assert not (test.folder / 'setup-before').exists() and 'installer=9.0.1' in mark()
         test.say('survived a power cut')
 
-        # Somebody stopped PennyPusher. It stays that way, and gets the new files when it runs again.
-        github.publish('9.0.3', says('three'))
+        # Somebody stopped PennyPusher, for example to restore a backup, which only needs redis and the database.
         test.compose('down')
+        test.compose('up', '-d', 'redis')
         output = test.script('update', '--yes', folder=test.folder, **online)
-        assert 'stays that way' in output and not test.compose('ps', '--quiet').stdout.strip(), output
+        assert 'stays as it is' in output and test.compose('ps', '--services').stdout.split() == ['redis'], output
         test.compose('up', '-d', '--wait')
         output = test.script('update', '--yes', folder=test.folder, **online)
         assert 'setup files are version 9.0.3' in output and header() == 'three' and 'installer=9.0.3' in mark(), output

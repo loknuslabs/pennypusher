@@ -34,6 +34,8 @@ param(
 
 #@include common.ps1
 
+$SetupFiles = 'compose.yml', 'nginx.conf.template', '.pennypusher'
+
 function Get-Channel([string]$Tag) { if ($Tag -like '*-beta') { 'beta' } else { 'stable' } }
 
 # Sets ServerTag and WebTag to what should run.
@@ -82,11 +84,7 @@ function New-Backup {
     $new = Join-Path $script:Dir 'previous.new'
     if (Test-Path -LiteralPath $new) { Remove-Item -LiteralPath $new -Recurse -Force }
     [void](New-Item -ItemType Directory -Path $new)
-    Copy-Item -LiteralPath (Join-Path $script:Dir '.env') -Destination $new
-    # New setup files that never worked yet are nothing to go back to.
-    $from = Join-Path $script:Dir 'setup-before'
-    if ((Get-Mark 'setup') -ne 'changing' -or -not (Test-Path -LiteralPath $from)) { $from = $script:Dir }
-    foreach ($name in 'compose.yml', 'nginx.conf.template', '.pennypusher') { Copy-Item -LiteralPath (Join-Path $from $name) -Destination $new }
+    foreach ($name in '.env', 'compose.yml', 'nginx.conf.template', '.pennypusher') { Copy-Item -LiteralPath (Join-Path $script:Dir $name) -Destination $new }
     Write-Lines (Join-Path $new 'about') @("backup=$backup", "server=$($script:NowServer)", "web=$($script:NowWeb)")
     Good 'Backup made and checked'
     $true
@@ -159,6 +157,15 @@ function Complete-Started {
         Set-Mark 'state' 'installed'
         Good "PennyPusher runs version $tag"
     }
+    if ((Get-Mark 'setup') -ne 'changing') { return }
+    $old = Join-Path $script:Dir 'setup-before'
+    $there = Test-Path -LiteralPath $old
+    if ($there) {
+        Warn 'Renewing the setup files was stopped halfway. Putting the old ones back first.'
+        Restore-SetupFiles
+    }
+    Set-Mark 'setup' 'finished'
+    if ($there) { Remove-Item -LiteralPath $old -Recurse -Force }
 }
 
 function Fail-GoingBack {
@@ -186,8 +193,8 @@ function Get-DatabaseImage([string]$Path) { Read-Lines $Path | ForEach-Object { 
 # The scripts and setup files of this release, when PennyPusher itself is up to date. Otherwise a mistake in them would stay
 # until the next version of PennyPusher.
 #
-# The mark "setup" says how far this is. "changing": the new files are there, but never worked yet, and the old ones are in
-# setup-before. So whatever stops this, the next run still has the files that worked.
+# While the mark "setup" is "changing", the new files never worked yet and the old ones are in setup-before. Whatever stops
+# this, Complete-Started puts those back.
 function Update-SetupFiles {
     if (-not (Test-Release $InstallerVersion) -or -not ($script:Interactive -or $Yes)) { return }
     $known = Get-Mark 'installer'
@@ -199,6 +206,10 @@ function Update-SetupFiles {
         Warn "The setup files of version $InstallerVersion didn't work here before. To try them again, run this without -Yes."
         return
     }
+    if (-not (Test-Running)) {
+        Note 'PennyPusher is stopped, so it stays as it is. Its setup files are renewed when you run this while it runs.'
+        return
+    }
     Get-Bundle
     $compose = Join-Path $script:Dir 'compose.yml'
     $bundled = Join-Path $script:Work "bundle/compose.$(Get-Mark 'database').yml"
@@ -208,40 +219,39 @@ function Update-SetupFiles {
         return
     }
     $old = Join-Path $script:Dir 'setup-before'
-    $files = 'compose.yml', 'nginx.conf.template'
-    $changed = $setup -eq 'changing' -and (Test-Path -LiteralPath $old)
-    if (-not $changed) {
-        foreach ($folder in $old, "$old.new") { if (Test-Path -LiteralPath $folder) { Remove-Item -LiteralPath $folder -Recurse -Force } }
-        [void](New-Item -ItemType Directory -Path "$old.new")
-        foreach ($name in $files + '.pennypusher') { Copy-Item -LiteralPath (Join-Path $script:Dir $name) -Destination "$old.new" }
-        Move-Item -LiteralPath "$old.new" -Destination $old
-    }
+    foreach ($folder in $old, "$old.new") { if (Test-Path -LiteralPath $folder) { Remove-Item -LiteralPath $folder -Recurse -Force } }
+    [void](New-Item -ItemType Directory -Path "$old.new")
+    # Before the copy, so that the copy says it too.
     Set-Mark 'setup' 'changing'
+    foreach ($name in $SetupFiles) { Copy-Item -LiteralPath (Join-Path $script:Dir $name) -Destination "$old.new" }
+    Move-Item -LiteralPath "$old.new" -Destination $old
     Install-Files (Get-Mark 'database')
-    foreach ($name in $files) {
+    $changed = $false
+    foreach ($name in 'compose.yml', 'nginx.conf.template') {
         if ((Get-FileHash -LiteralPath (Join-Path $script:Dir $name)).Hash -ne (Get-FileHash -LiteralPath (Join-Path $old $name)).Hash) { $changed = $true }
-    }
-    if ($changed -and -not (Test-Running)) {
-        Note 'PennyPusher is stopped, so it stays that way. The new setup files are used when it starts.'
-        return
     }
     if ($changed) {
         Say 'The setup files are newer. PennyPusher is away for a moment.'
-        if (-not (Restart-WithFiles ($script:NowServer -replace '-beta$', ''))) { Restore-SetupFiles $old }
+        if (-not (Restart-WithFiles ($script:NowServer -replace '-beta$', ''))) {
+            Write-ContainerLogs
+            Restore-SetupFiles
+            Set-Mark 'setup' "failed-$InstallerVersion"
+            Remove-Item -LiteralPath $old -Recurse -Force
+            Fail "The new setup files don't work here. PennyPusher runs with the old ones again." @('Please send us the file below.')
+        }
     }
-    Remove-Item -LiteralPath $old -Recurse -Force
-    Set-Mark 'setup' 'finished'
     Set-Mark 'installer' $script:FilesVersion
+    Set-Mark 'setup' 'finished'
+    Remove-Item -LiteralPath $old -Recurse -Force
     Good "The scripts and setup files are version $($script:FilesVersion)"
 }
 
-function Restore-SetupFiles([string]$Old) {
-    Write-ContainerLogs
-    foreach ($name in 'compose.yml', 'nginx.conf.template', '.pennypusher') { Copy-Item -LiteralPath (Join-Path $Old $name) -Destination (Join-Path $script:Dir $name) -Force }
-    Set-Mark 'setup' "failed-$InstallerVersion"
-    Remove-Item -LiteralPath $Old -Recurse -Force
-    if (-not (Restart-WithFiles)) { Fail "The new setup files don't work here. The old ones are back, but PennyPusher doesn't answer with them either." @('Your data was not touched. Please send us the file below.') }
-    Fail "The new setup files don't work here. PennyPusher runs with the old ones again." @('Please send us the file below.')
+# The mark stays "changing" until PennyPusher runs with the old files, so the next run tries this again.
+function Restore-SetupFiles {
+    foreach ($name in $SetupFiles) { Copy-Item -LiteralPath (Join-Path $script:Dir "setup-before/$name") -Destination (Join-Path $script:Dir $name) -Force }
+    # Going back replaces these files and starts everything itself.
+    if ($script:Rollback) { return }
+    if (-not (Restart-WithFiles)) { Fail "The old setup files are back, but PennyPusher doesn't answer with them either." @('Your data was not touched. Run this again to try once more, and please send us the file below.') }
 }
 
 if ($Help) { Get-Help $PSCommandPath -Detailed; exit 0 }
@@ -314,10 +324,7 @@ if ($script:NowWeb) { Set-EnvValue 'WEB_IMAGE_TAG' $script:WebTag }
 Set-Mark 'installer' $script:FilesVersion
 $works = (Invoke-ComposeLogged @('up', '-d', '--remove-orphans')) -and ((Wait-Ready ($script:ServerTag -replace '-beta$', '')) -eq 0)
 if (-not $works) { Restore-Everything $script:ServerTag }
-Set-Mark 'setup' 'finished'
 Set-Mark 'state' 'installed'
-$setupBefore = Join-Path $script:Dir 'setup-before'
-if (Test-Path -LiteralPath $setupBefore) { Remove-Item -LiteralPath $setupBefore -Recurse -Force }
 
 # Backups of earlier updates are not needed any more.
 [void](Invoke-Compose @('exec', '-T', 'api', 'find', '/backups/updates', '-name', '*.tar.gz', '!', '-name', "$($script:Stamp).tar.gz", '-delete'))

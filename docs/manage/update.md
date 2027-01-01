@@ -35,7 +35,8 @@ The install and update scripts get better too. At the start, they ask GitHub for
 - With `--yes`, they use the newest one without asking. To stay with the one you have, for example because you read it first, add `--keep-script`. On Windows, that's `-KeepScript`.
 - If PennyPusher itself is up to date, the script still renews its files in PennyPusher's folder. Did something change in how the parts of PennyPusher work together? Then it's away for a moment. If it doesn't work with the new files, the old ones come back.
 - A `compose.yml` or `nginx.conf.template` that you changed is left alone. The new one is put next to it, as `compose.new.yml` or `nginx.conf.new.template`.
-- If you stopped PennyPusher, it stays stopped. Without `--yes` and with nobody to ask, for example in a scheduled task, nothing is renewed.
+- If you stopped PennyPusher, its files are only renewed when you run the script while it runs again. An update to a new version does start it, because that needs a backup first.
+- Without `--yes` and with nobody to ask, for example in a scheduled task, nothing is renewed.
 - GitHub sees the address of your computer, as with every download. The script sends nothing about you or your license there.
 - Going back to an older version never looks for a newer script, so it also works without internet.
 

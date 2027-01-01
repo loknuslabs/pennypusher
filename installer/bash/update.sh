@@ -87,7 +87,7 @@ backups_folder_space() {
 
 # A backup that daily cleaning doesn't touch, and a copy of the settings, which are not in it.
 make_backup() {
-    local answer archive from="$DIR"
+    local answer archive
     STAMP=$(date -u '+%Y%m%dT%H%M%SZ')
     say "Making a backup"
     answer=$(manage backup --label before-update 2>&1) || { log "$answer"; return 1; }
@@ -100,10 +100,8 @@ make_backup() {
 #@python archive_check
 PYTHON
     PREVIOUS="$DIR/previous"
-    # New setup files that never worked yet are nothing to go back to.
-    [ "$(mark_get setup)" != changing ] || [ ! -d "$DIR/setup-before" ] || from="$DIR/setup-before"
     rm -rf "$PREVIOUS.new" && mkdir -m 700 "$PREVIOUS.new" \
-        && cp -p "$DIR/.env" "$from/compose.yml" "$from/nginx.conf.template" "$from/.pennypusher" "$PREVIOUS.new/" \
+        && cp -p "$DIR/.env" "$DIR/compose.yml" "$DIR/nginx.conf.template" "$DIR/.pennypusher" "$PREVIOUS.new/" \
         && printf 'backup=%s\nserver=%s\nweb=%s\n' "$BACKUP" "$NOW_SERVER" "$NOW_WEB" >"$PREVIOUS.new/about" || return 1
     good "Backup made and checked"
 }
@@ -196,6 +194,13 @@ finish_what_was_started() {
             fi
             put_everything_back "$(env_get SERVER_IMAGE_TAG)" ;;
     esac
+    [ "$(mark_get setup)" = changing ] || return 0
+    if [ -d "$DIR/setup-before" ]; then
+        warn "Renewing the setup files was stopped halfway. Putting the old ones back first."
+        put_files_back
+    fi
+    mark_set setup finished
+    rm -rf "$DIR/setup-before"
 }
 
 put_everything_back() {
@@ -212,14 +217,14 @@ database_image() { sed -n 's/^ *image: *\(mariadb:.*\)$/\1/p' "$1"; }
 # The scripts and setup files of this release, when PennyPusher itself is up to date. Otherwise a mistake in them would
 # stay until the next version of PennyPusher.
 #
-# The mark "setup" says how far this is. "changing": the new files are there, but never worked yet, and the old ones are in
-# setup-before. So whatever stops this, the next run still has the files that worked.
+# While the mark "setup" is "changing", the new files never worked yet and the old ones are in setup-before. Whatever stops
+# this, finish_what_was_started puts those back.
 refresh_files() {
-    local known name setup bundled old="$DIR/setup-before" changed=""
+    local known name bundled old="$DIR/setup-before" changed=""
     is_release "$INSTALLER_VERSION" && may_change || return 0
-    known=$(mark_get installer) setup=$(mark_get setup)
+    known=$(mark_get installer)
     ! is_release "$known" || newer "$INSTALLER_VERSION" "$known" || return 0
-    case "$setup" in
+    case "$(mark_get setup)" in
         "later-$INSTALLER_VERSION") return 0 ;;
         "failed-$INSTALLER_VERSION")
             # A scheduled update would otherwise try this again every night.
@@ -228,6 +233,10 @@ refresh_files() {
                 return 0
             fi ;;
     esac
+    if ! is_running; then
+        note "PennyPusher is stopped, so it stays as it is. Its setup files are renewed when you run this while it runs."
+        return 0
+    fi
     get_bundle
     bundled="$WORK/bundle/compose.$(mark_get database).yml"
     if is_ours compose.yml compose_sum "$bundled" && [ "$(database_image "$DIR/compose.yml")" != "$(database_image "$bundled")" ]; then
@@ -235,41 +244,42 @@ refresh_files() {
         mark_set setup "later-$INSTALLER_VERSION"
         return 0
     fi
-    if [ "$setup" = changing ] && [ -d "$old" ]; then changed=yes
-    else
-        rm -rf "$old" "$old.new" && mkdir "$old.new" || fail "You can't write in $DIR." "Nothing was changed."
-        for name in compose.yml nginx.conf.template .pennypusher; do
-            cp "$DIR/$name" "$old.new/" || fail "You can't write in $DIR." "Nothing was changed."
-        done
-        mv "$old.new" "$old"
-    fi
+    rm -rf "$old" "$old.new" && mkdir "$old.new" || fail "You can't write in $DIR." "Nothing was changed."
+    # Before the copy, so that the copy says it too.
     mark_set setup changing
+    for name in compose.yml nginx.conf.template .pennypusher; do
+        cp "$DIR/$name" "$old.new/" || fail "You can't write in $DIR." "Nothing was changed."
+    done
+    mv "$old.new" "$old" || fail "You can't write in $DIR." "Nothing was changed."
     place_files "$(mark_get database)"
     for name in compose.yml nginx.conf.template; do cmp -s "$DIR/$name" "$old/$name" || changed=yes; done
-    if [ -n "$changed" ] && ! is_running; then
-        note "PennyPusher is stopped, so it stays that way. The new setup files are used when it starts."
-        return 0
-    fi
     if [ -n "$changed" ]; then
         say "The setup files are newer. PennyPusher is away for a moment."
-        restart_with_files "${NOW_SERVER%-beta}" || put_files_back "$old"
+        if ! restart_with_files "${NOW_SERVER%-beta}"; then
+            log "$(dc ps -a 2>&1)"
+            log "$(dc logs --no-color --tail 80 2>&1)"
+            put_files_back
+            mark_set setup "failed-$INSTALLER_VERSION"
+            rm -rf "$old"
+            fail "The new setup files don't work here. PennyPusher runs with the old ones again." "Please send us the file below."
+        fi
     fi
-    rm -rf "$old"
-    mark_set setup finished
     mark_set installer "$FILES_VERSION"
+    mark_set setup finished
+    rm -rf "$old"
     good "The scripts and setup files are version $FILES_VERSION"
 }
 
+# The mark stays "changing" until PennyPusher runs with the old files, so the next run tries this again.
 put_files_back() {
     local name
-    log "$(dc ps -a 2>&1)"
-    log "$(dc logs --no-color --tail 80 2>&1)"
-    for name in compose.yml nginx.conf.template .pennypusher; do cp "$1/$name" "$DIR/"; done
-    mark_set setup "failed-$INSTALLER_VERSION"
-    rm -rf "$1"
+    for name in compose.yml nginx.conf.template .pennypusher; do
+        cp "$DIR/setup-before/$name" "$DIR/" || fail "The old setup files could not be put back." "They are in $DIR/setup-before. Your data was not touched."
+    done
+    # Going back replaces these files and starts everything itself.
+    [ -z "$ROLLBACK" ] || return 0
     restart_with_files \
-        || fail "The new setup files don't work here. The old ones are back, but PennyPusher doesn't answer with them either." "Your data was not touched. Please send us the file below."
-    fail "The new setup files don't work here. PennyPusher runs with the old ones again." "Please send us the file below."
+        || fail "The old setup files are back, but PennyPusher doesn't answer with them either." "Your data was not touched. Run this again to try once more, and please send us the file below."
 }
 
 main() {
@@ -338,9 +348,7 @@ main() {
     status=1
     if run dc up -d --remove-orphans; then wait_until_ready "${SERVER_TAG%-beta}"; status=$?; fi
     [ $status -eq 0 ] || put_everything_back "$SERVER_TAG"
-    mark_set setup finished
     mark_set state installed
-    rm -rf "$DIR/setup-before"
 
     # Backups of earlier updates are not needed any more.
     dc exec -T api find /backups/updates -name '*.tar.gz' ! -name "$STAMP.tar.gz" -delete >/dev/null 2>&1

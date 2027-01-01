@@ -339,8 +339,9 @@ function Invoke-Manage([string[]]$Arguments, [string]$InputText = '') { Invoke-C
 # For when the server isn't running.
 function Invoke-ManageAlone([string[]]$Arguments) { Invoke-Compose (@('run', '--rm', '--no-deps', '-T', '--entrypoint', 'python', 'api', 'manage.py') + $Arguments) }
 
-# Whether any part of PennyPusher runs or tries to. It can take minutes to answer, and somebody may have stopped it.
-function Test-Running { [bool](Invoke-Compose @('ps', '--quiet', '--status', 'running', '--status', 'restarting')).Out.Trim() }
+# Whether PennyPusher runs or tries to. It can take minutes to answer. While somebody restores a backup by hand, only its
+# database runs.
+function Test-Running { [bool](Invoke-Compose @('ps', '--quiet', '--status', 'running', '--status', 'restarting', 'api')).Out.Trim() }
 
 # The proxy only reads its file when it starts. Somebody with a proxy of their own may have taken it out.
 function Restart-WithFiles([string]$Version = '') {
@@ -600,10 +601,8 @@ function Test-Ours([string]$Name, [string]$Mark, [string]$New) {
     $now = (Get-FileHash -LiteralPath $path).Hash
     if ($now -eq (Get-FileHash -LiteralPath $New).Hash) { return $true }
     $known = @(Get-Mark $Mark | Where-Object { $_ })
-    # Versions up to 1.0.2 didn't write down which nginx.conf.template they put there. These are the ones they had.
-    if (-not $known -and $Mark -eq 'nginx_sum') {
-        $known = '9e5c4e0debcc7f8c1cdf4b4ab1087f9093dda8f26814168d87e63df876e46369', '44cc47548c1e40d8ce23a29e984d08007ebe2317af19de1ef9d8447f6cf661d3'
-    }
+    # Versions up to 1.0.2 didn't write down which nginx.conf.template they put there. It was one of a release.
+    if (-not $known -and $Mark -eq 'nginx_sum') { $known = '@NGINX_SUMS@' -split ' ' }
     -not $known -or $now -in $known
 }
 
