@@ -35,6 +35,7 @@ These services have their own terms and privacy policies.
 | Service | What it gets | Why |
 | --- | --- | --- |
 | Termly | That a server asks for our policies | To show the newest text. Without internet, you see the copy that came with your version |
+| GitHub | That a computer downloads something, when you use our scripts | To see whether the script is the newest one, and to download PennyPusher |
 | jsDelivr or Cloudflare Pages | Your browser's internet address, when you use the currency converter | To fetch exchange rates. The amounts are not sent |
 
 The [privacy policy](https://pennypusher.net/privacy) is the full and binding version of this page.

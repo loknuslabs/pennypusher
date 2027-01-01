@@ -339,6 +339,18 @@ function Invoke-Manage([string[]]$Arguments, [string]$InputText = '') { Invoke-C
 # For when the server isn't running.
 function Invoke-ManageAlone([string[]]$Arguments) { Invoke-Compose (@('run', '--rm', '--no-deps', '-T', '--entrypoint', 'python', 'api', 'manage.py') + $Arguments) }
 
+# Whether PennyPusher runs or tries to. It can take minutes to answer. While somebody restores a backup by hand, only its
+# database runs.
+function Test-Running { [bool](Invoke-Compose @('ps', '--quiet', '--status', 'running', '--status', 'restarting', 'api')).Out.Trim() }
+
+# The proxy only reads its file when it starts. Somebody with a proxy of their own may have taken it out.
+function Restart-WithFiles([string]$Version = '') {
+    if (-not (Invoke-ComposeLogged @('up', '-d', '--remove-orphans'))) { return $false }
+    $services = (Invoke-Compose @('config', '--services')).Out -split '\r?\n'
+    if ('proxy' -cin $services -and -not (Invoke-ComposeLogged @('restart', 'proxy'))) { return $false }
+    (Wait-Ready $Version) -eq 0
+}
+
 # The answer of the server about itself. Nothing while it doesn't answer.
 function Get-ServerState {
     try {
@@ -503,44 +515,119 @@ function Get-WebTagsFor([string]$ServerTag) {
 
 # --- Files of a release -----------------------------------------------------------------------------------------------
 
-function Save-File([string]$Link, [string]$Path) {
-    Add-LogLine "GET $Link"
-    try { Invoke-WebRequest -Uri $Link -OutFile $Path -UseBasicParsing -TimeoutSec 120 } catch {
-        Add-LogLine "$_"
-        Fail 'The files of PennyPusher could not be downloaded from GitHub.' @('Check your internet connection and try again.')
-    }
+# A build that was never published has no files on GitHub.
+function Test-Release([string]$Version) { $Version -match '^\d+\.\d+\.\d+$' }
+
+# Saves a file of a release and compares it with the checksum that was published. Gives 'ok', 'no answer' or 'wrong'.
+function Save-ReleaseFile([string]$Version, [string]$Name, [string]$Path) {
+    $from = "$Releases/download/v$Version"
+    $checksums = Join-Path $script:Work 'checksums'
+    Add-LogLine "GET $from/$Name"
+    try {
+        Invoke-WebRequest -Uri "$from/$Name" -OutFile $Path -UseBasicParsing -TimeoutSec 120
+        Invoke-WebRequest -Uri "$from/SHA256SUMS" -OutFile $checksums -UseBasicParsing -TimeoutSec 60
+    } catch { Add-LogLine "$_"; return 'no answer' }
+    $expected = Read-Lines $checksums | Where-Object { $_ -match '^(\S+) [ *](.+)$' -and $Matches[2] -eq $Name } | ForEach-Object { ($_ -split ' ')[0] }
+    if ($expected -and $expected -eq (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash) { 'ok' } else { 'wrong' }
 }
 
-# Downloads the bundle with the Compose files and scripts and checks it. It is then in the folder "bundle".
+# Goes on with the newest version of this script, if there is one and the person wants it, and ends with it. Without
+# internet or with a broken download, this script goes on. $Options are the ones it was started with.
+function Use-NewestScript([string]$Name, [hashtable]$Options, [bool]$OnlyLook = $false) {
+    if ($env:PP_KEEP_SCRIPT -or $Options['KeepScript'] -or -not (Test-Release $InstallerVersion)) { return }
+    $file = Join-Path $script:Work 'newest'
+    $newest = ''
+    try {
+        Invoke-WebRequest -Uri "$Releases/latest/download/VERSION" -OutFile $file -UseBasicParsing -TimeoutSec 5
+        $newest = "$(Read-Lines $file | Select-Object -First 1)".Trim()
+    } catch { Add-LogLine "$_" }
+    if (-not (Test-Release $newest)) {
+        Note "GitHub didn't say whether there is a newer version of this script. Going on with this one, $InstallerVersion."
+        return
+    }
+    if (-not (Test-Newer $newest $InstallerVersion)) { return }
+    Say "There is a newer version of this script: $newest. This is $InstallerVersion."
+    # Only looking must not change anything, and neither must a scheduled run that nobody gave -Yes.
+    if ($OnlyLook) { return }
+    if ($script:Interactive -and -not (Ask-YesNo 'Use the new one?' $true)) { return }
+    $path = Join-Path $script:Work $Name
+    if ((Save-ReleaseFile $newest $Name $path) -ne 'ok') {
+        Warn 'The new one could not be downloaded, or is not what was published. Going on with this one.'
+        return
+    }
+    Say "Going on with version $newest"
+    $before = $env:PP_KEEP_SCRIPT, $env:PP_TEST_ANSWERS
+    $code = 1
+    try {
+        # It doesn't look for a newer one again. And a test gives it what it has not answered yet.
+        $env:PP_KEEP_SCRIPT = 'yes'
+        if ($null -ne $script:Answers) {
+            $env:PP_TEST_ANSWERS = Join-Path $script:Work 'answers'
+            Write-Lines $env:PP_TEST_ANSWERS @($script:Answers.ToArray())
+        }
+        $global:LASTEXITCODE = 0
+        & $path @Options
+        $code = $global:LASTEXITCODE
+    } finally {
+        # These would stay for everything else in the same window.
+        $env:PP_KEEP_SCRIPT, $env:PP_TEST_ANSWERS = $before
+        Remove-Work
+    }
+    exit $code
+}
+
+# Downloads the bundle with the Compose files and scripts and checks it. It is then in the folder "bundle". It is the one
+# of the same release as this script, because they are made for each other.
+# Only when newer files are there already, for example because this is an old copy of the script, it is the one of those.
 function Get-Bundle {
     $target = Join-Path $script:Work 'bundle'
+    $known = if ($script:Dir) { Get-Mark 'installer' }
+    $script:FilesVersion = $InstallerVersion
+    if ((Test-Release $InstallerVersion) -and (Test-Release $known) -and (Test-Newer $known $InstallerVersion)) { $script:FilesVersion = $known }
     if ($env:PP_BUNDLE) { Copy-Item -LiteralPath $env:PP_BUNDLE -Destination $target -Recurse -Force; return }
     $archive = Join-Path $script:Work 'pennypusher.zip'
-    $checksums = Join-Path $script:Work 'checksums'
-    Save-File "$Releases/latest/download/pennypusher.zip" $archive
-    Save-File "$Releases/latest/download/SHA256SUMS" $checksums
-    $expected = Read-Lines $checksums | Where-Object { $_ -match '^(\S+) [ *]pennypusher\.zip$' } | ForEach-Object { $Matches[1] }
-    if (-not $expected -or $expected -ne (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash) {
-        Fail 'The downloaded files are not what was published, so they were not used.' @("Try again later. If it happens again, tell us: $Support")
+    switch (Save-ReleaseFile $script:FilesVersion 'pennypusher.zip' $archive) {
+        'no answer' { Fail 'The files of PennyPusher could not be downloaded from GitHub.' @('Check your internet connection and try again.') }
+        'wrong' { Fail 'The downloaded files are not what was published, so they were not used.' @("Try again later. If it happens again, tell us: $Support") }
     }
     Expand-Archive -LiteralPath $archive -DestinationPath $target
 }
 
-# Puts the Compose file and scripts of the bundle in the folder. A Compose file that the person changed is left alone.
+# Whether this file is as we put it there, and not changed by the person. It is also when it is the new one already,
+# because then only writing down the mark was interrupted.
+function Test-Ours([string]$Name, [string]$Mark, [string]$New) {
+    $path = Join-Path $script:Dir $Name
+    if (-not (Test-Path -LiteralPath $path)) { return $true }
+    $now = (Get-FileHash -LiteralPath $path).Hash
+    if ($now -eq (Get-FileHash -LiteralPath $New).Hash) { return $true }
+    $known = @(Get-Mark $Mark | Where-Object { $_ })
+    # Versions up to 1.0.2 didn't write down which nginx.conf.template they put there. It was one of a release.
+    if (-not $known -and $Mark -eq 'nginx_sum') { $known = '@NGINX_SUMS@' -split ' ' }
+    -not $known -or $now -in $known
+}
+
+# Puts the Compose file and scripts of the bundle in the folder. A setup file that the person changed is left alone.
 function Install-Files([string]$Database) {
     $bundle = Join-Path $script:Work 'bundle'
     $source = Join-Path $bundle "compose.$Database.yml"
     $target = Join-Path $script:Dir 'compose.yml'
     if (-not (Test-Path -LiteralPath $source)) { Fail "The download has no setup for the database `"$Database`"." }
-    $known = Get-Mark 'compose_sum'
-    if ((Test-Path -LiteralPath $target) -and $known -and (Get-FileHash -LiteralPath $target).Hash -ne $known) {
+    if (-not (Test-Ours 'compose.yml' 'compose_sum' $source)) {
         Copy-Item -LiteralPath $source -Destination (Join-Path $script:Dir 'compose.new.yml') -Force
         Warn 'You changed compose.yml, so it was left as it is. The new one is compose.new.yml: copy what you need from it.'
     } else {
         Copy-Item -LiteralPath $source -Destination $target -Force
         Set-Mark 'compose_sum' (Get-FileHash -LiteralPath $source).Hash
     }
-    foreach ($name in 'nginx.conf.template', '.env.example', 'update.ps1', 'uninstall.ps1') {
+    $source = Join-Path $bundle 'nginx.conf.template'
+    if (Test-Ours 'nginx.conf.template' 'nginx_sum' $source) {
+        Copy-Item -LiteralPath $source -Destination (Join-Path $script:Dir 'nginx.conf.template') -Force
+        Set-Mark 'nginx_sum' (Get-FileHash -LiteralPath $source).Hash
+    } else {
+        Copy-Item -LiteralPath $source -Destination (Join-Path $script:Dir 'nginx.conf.new.template') -Force
+        Warn 'You changed nginx.conf.template, so it was left as it is. The new one is nginx.conf.new.template: copy what you need from it.'
+    }
+    foreach ($name in '.env.example', 'update.ps1', 'uninstall.ps1') {
         Copy-Item -LiteralPath (Join-Path $bundle $name) -Destination (Join-Path $script:Dir $name) -Force
     }
 }

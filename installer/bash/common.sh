@@ -283,7 +283,7 @@ json_lines() {
             }
         }
         { text = text $0 "\n" }
-        END { pos = 1; len = length(text); value("") }'
+        END { pos = 1; len = length(text); if (len) value("") }'
 }
 
 json_text() { printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | tr -d '\000-\037'; }
@@ -402,6 +402,17 @@ manage() { dc exec -T api python manage.py "$@"; }
 manage_alone() { dc run --rm --no-deps -T --entrypoint python api manage.py "$@"; }
 
 local_address() { printf 'http://localhost:%s' "$(env_get PORT)"; }
+
+# Whether PennyPusher runs or tries to. It can take minutes to answer. While somebody restores a backup by hand, only its
+# database runs.
+is_running() { [ -n "$(dc ps --quiet --status running --status restarting api 2>/dev/null)" ]; }
+
+# The proxy only reads its file when it starts. Somebody with a proxy of their own may have taken it out.
+restart_with_files() {
+    run dc up -d --remove-orphans || return 1
+    if dc config --services 2>/dev/null | grep -qx proxy; then run dc restart proxy || return 1; fi
+    wait_until_ready "${1:-}"
+}
 
 # The answer of the server about itself, as name=value lines. Empty while it doesn't answer.
 server_state() {
@@ -571,36 +582,109 @@ newest_pair() {
 
 # --- Files of a release -----------------------------------------------------------------------------------------------
 
-# Downloads the bundle with the Compose files and scripts and checks it. It is then in $WORK/bundle.
+# A build that was never published has no files on GitHub.
+is_release() { case "$1" in '' | *[!0-9.]*) return 1 ;; *.*.*) return 0 ;; *) return 1 ;; esac; }
+
+# save_release_file VERSION NAME FILE: with the checksum that was published. 1 when it can't be downloaded, 2 when it is
+# not what was published.
+save_release_file() {
+    local from="$RELEASES/download/v$1" expected
+    run curl -fsSL --retry 2 --max-time 120 -o "$3" "$from/$2" \
+        && run curl -fsSL --retry 2 --max-time 60 -o "$WORK/checksums" "$from/SHA256SUMS" || return 1
+    expected=$(awk -v name="$2" '$2 == name || $2 == "*" name { print $1 }' "$WORK/checksums")
+    [ -n "$expected" ] && [ "$expected" = "$(sha256 "$3")" ] || return 2
+}
+
+# Somebody is there to ask, or said yes to everything.
+may_change() { [ "$INTERACTIVE" = yes ] || [ -n "${YES:-}${PP_YES:-}" ]; }
+
+# use_newest_script NAME OPTIONS...: goes on with the newest version of this script, if there is one and the person
+# wants it. Without internet or with a broken download, it goes on with this one.
+use_newest_script() {
+    local name="$1" newest status
+    shift
+    [ -z "${PP_KEEP_SCRIPT:-}" ] && is_release "$INSTALLER_VERSION" || return 0
+    newest=$(curl -fsSL --max-time 5 "$RELEASES/latest/download/VERSION" 2>/dev/null | tr -d '\r\n')
+    if ! is_release "$newest"; then
+        note "GitHub didn't say whether there is a newer version of this script. Going on with this one, $INSTALLER_VERSION."
+        return 0
+    fi
+    newer "$newest" "$INSTALLER_VERSION" || return 0
+    say "There is a newer version of this script: $newest. This is $INSTALLER_VERSION."
+    # Only looking must not change anything, and neither must a scheduled run that nobody gave --yes.
+    [ -z "${CHECK:-}" ] && may_change || return 0
+    if [ "$INTERACTIVE" = yes ]; then yes_no "Use the new one?" y || return 0; fi
+    if ! save_release_file "$newest" "$name" "$WORK/$name"; then
+        warn "The new one could not be downloaded, or is not what was published. Going on with this one."
+        return 0
+    fi
+    say "Going on with version $newest"
+    # What a test has not answered yet.
+    if [ -n "${PP_TEST_ANSWERS:-}" ]; then cat <&3 >"$WORK/answers"; export PP_TEST_ANSWERS="$WORK/answers"; fi
+    # Ctrl-C reaches the new script too, which then says what it has to. It doesn't look for a newer one again.
+    trap : INT TERM
+    PP_KEEP_SCRIPT=yes bash "$WORK/$name" "$@"
+    status=$?
+    LOG=""
+    exit $status
+}
+
+# Downloads the bundle with the Compose files and scripts and checks it. It is then in $WORK/bundle. It is the one of the
+# same release as this script, because they are made for each other. Only when newer files are there already, for example
+# because this is an old copy of the script, it is the one of those.
 get_bundle() {
-    local expected
+    local known
+    known=$([ -z "$DIR" ] || mark_get installer)
+    FILES_VERSION="$INSTALLER_VERSION"
+    if is_release "$INSTALLER_VERSION" && is_release "$known" && newer "$known" "$INSTALLER_VERSION"; then FILES_VERSION="$known"; fi
     mkdir -p "$WORK/bundle"
     if [ -n "${PP_BUNDLE:-}" ]; then
         cp -R "$PP_BUNDLE/." "$WORK/bundle/" || fail "There is no bundle at $PP_BUNDLE."
         return 0
     fi
-    run curl -fsSL --retry 2 --max-time 120 -o "$WORK/bundle.tar.gz" "$RELEASES/latest/download/pennypusher.tar.gz" \
-        && run curl -fsSL --retry 2 --max-time 60 -o "$WORK/checksums" "$RELEASES/latest/download/SHA256SUMS" \
-        || fail "The files of PennyPusher could not be downloaded from GitHub." "Check your internet connection and try again."
-    expected=$(awk '$2 == "pennypusher.tar.gz" || $2 == "*pennypusher.tar.gz" { print $1 }' "$WORK/checksums")
-    [ -n "$expected" ] && [ "$expected" = "$(sha256 "$WORK/bundle.tar.gz")" ] \
-        || fail "The downloaded files are not what was published, so they were not used." "Try again later. If it happens again, tell us: $SUPPORT"
+    save_release_file "$FILES_VERSION" pennypusher.tar.gz "$WORK/bundle.tar.gz"
+    case $? in
+        0) ;;
+        1) fail "The files of PennyPusher could not be downloaded from GitHub." "Check your internet connection and try again." ;;
+        *) fail "The downloaded files are not what was published, so they were not used." "Try again later. If it happens again, tell us: $SUPPORT" ;;
+    esac
     tar -xzf "$WORK/bundle.tar.gz" -C "$WORK/bundle" || fail "The downloaded files can't be opened."
+}
+
+# is_ours NAME MARK NEW: whether this file is as we put it there, and not changed by the person. It is also when it is the
+# new one already, because then only writing down the mark was interrupted.
+is_ours() {
+    local now known
+    [ -f "$DIR/$1" ] || return 0
+    now=$(sha256 "$DIR/$1") known=$(mark_get "$2")
+    [ "$now" != "$(sha256 "$3")" ] || return 0
+    # Versions up to 1.0.2 didn't write down which nginx.conf.template they put there. It was one of a release.
+    [ -n "$known" ] || [ "$2" != nginx_sum ] || known="@NGINX_SUMS@"
+    [ -n "$known" ] || return 0
+    case " $known " in *" $now "*) return 0 ;; esac
+    return 1
 }
 
 # Puts the Compose file and scripts of the bundle in the folder. A Compose file that the person changed is left alone.
 place_files() {
     local source="$WORK/bundle/compose.$1.yml" name
     [ -f "$source" ] || fail "The download has no setup for the database \"$1\"."
-    if [ -f "$DIR/compose.yml" ] && [ -n "$(mark_get compose_sum)" ] \
-        && [ "$(sha256 "$DIR/compose.yml")" != "$(mark_get compose_sum)" ]; then
+    if ! is_ours compose.yml compose_sum "$source"; then
         cp "$source" "$DIR/compose.new.yml"
         warn "You changed compose.yml, so it was left as it is. The new one is compose.new.yml: copy what you need from it."
     else
         cp "$source" "$DIR/compose.yml"
         mark_set compose_sum "$(sha256 "$source")"
     fi
-    cp "$WORK/bundle/nginx.conf.template" "$WORK/bundle/.env.example" "$DIR/"
+    source="$WORK/bundle/nginx.conf.template"
+    if is_ours nginx.conf.template nginx_sum "$source"; then
+        cp "$source" "$DIR/nginx.conf.template"
+        mark_set nginx_sum "$(sha256 "$source")"
+    else
+        cp "$source" "$DIR/nginx.conf.new.template"
+        warn "You changed nginx.conf.template, so it was left as it is. The new one is nginx.conf.new.template: copy what you need from it."
+    fi
+    cp "$WORK/bundle/.env.example" "$DIR/"
     for name in update.sh uninstall.sh; do
         # Replaced in one step, because one of them may be the script that runs now.
         cp "$WORK/bundle/$name" "$DIR/$name.new" && chmod 755 "$DIR/$name.new" && mv "$DIR/$name.new" "$DIR/$name"

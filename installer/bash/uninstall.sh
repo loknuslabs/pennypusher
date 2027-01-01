@@ -135,10 +135,11 @@ delete_folder_contents() {
 
 # Only files that the scripts made. Anything else in the folder is the person's own.
 delete_own_files() {
-    rm -f "$DIR/.env" "$DIR/.env.example" "$DIR/compose.yml" "$DIR/compose.new.yml" "$DIR/nginx.conf.template" \
+    rm -f "$DIR/.env" "$DIR/.env.example" "$DIR/compose.yml" "$DIR/compose.new.yml" "$DIR/nginx.conf.template" "$DIR/nginx.conf.new.template" \
+        "$DIR/compose.changed.yml" "$DIR/nginx.conf.changed.template" \
         "$DIR/.pennypusher" "$DIR/update.sh" "$DIR/certificates/database-ca.pem"
     rmdir "$DIR/certificates" 2>/dev/null
-    rm -rf "$DIR/previous" "$DIR/logs"
+    rm -rf "$DIR/previous" "$DIR/setup-before" "$DIR/logs"
     LOG=""
     rm -f "$DIR/uninstall.sh"
     rmdir "$DIR" 2>/dev/null || {

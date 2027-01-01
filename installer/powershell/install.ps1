@@ -65,12 +65,14 @@ param(
     [string]$Settings,
     # Don't ask anything. Stops where an answer is missing.
     [switch]$Yes,
+    # Use this script, also when there is a newer version of it.
+    [switch]$KeepScript,
     [switch]$Help
 )
 
 #@include common.ps1
 
-$Names = 'LICENSE_KEY LICENSE_FILE ACCEPT_TERMS SERVER_VERSION WEB_VERSION SERVER_ONLY DIR DOCUMENTS_DIR BACKUPS_DIR PORT ADDRESS HTTPS_ADDRESS THIS_COMPUTER_ONLY DATABASE DB_HOST DB_PORT DB_NAME DB_USER DB_PASSWORD DB_PASSWORD_FILE DB_ENCRYPTION DB_CERTIFICATE STORAGE S3_BUCKET S3_ENDPOINT S3_REGION S3_KEY_ID S3_SECRET S3_SECRET_FILE ADMIN ADMIN_NAME BACKUP_HOUR YES INSTALL_DOCKER' -split ' '
+$Names = 'LICENSE_KEY LICENSE_FILE ACCEPT_TERMS SERVER_VERSION WEB_VERSION SERVER_ONLY DIR DOCUMENTS_DIR BACKUPS_DIR PORT ADDRESS HTTPS_ADDRESS THIS_COMPUTER_ONLY DATABASE DB_HOST DB_PORT DB_NAME DB_USER DB_PASSWORD DB_PASSWORD_FILE DB_ENCRYPTION DB_CERTIFICATE STORAGE S3_BUCKET S3_ENDPOINT S3_REGION S3_KEY_ID S3_SECRET S3_SECRET_FILE ADMIN ADMIN_NAME BACKUP_HOUR YES INSTALL_DOCKER KEEP_SCRIPT' -split ' '
 
 # What was given, from an option, the environment or the settings file, in that order.
 $Given = @{}
@@ -679,9 +681,10 @@ Test-Settings
 Write-Host ''
 Write-Host "PennyPusher installer $InstallerVersion" -ForegroundColor Cyan
 Say 'This checks your license, asks a few questions, and installs PennyPusher with Docker.'
-Say 'Nothing is downloaded before your license works and you accept the terms. You can stop at any time with Ctrl-C.'
+Say 'PennyPusher is only downloaded once your license works and you accept the terms. Stop at any time with Ctrl-C.'
 New-Work
 Test-Computer
+if (-not $Given.KEEP_SCRIPT) { Use-NewestScript 'install.ps1' $PSBoundParameters (-not ($script:Interactive -or $Given.YES)) }
 
 Title 'License'
 Read-License
@@ -723,11 +726,11 @@ Title 'Installing'
 Protect-Path $script:Dir
 Start-Log 'install'
 if (-not (Get-Mark 'state')) { Set-Mark 'state' 'unfinished' }
-Set-Mark 'installer' $InstallerVersion
 Set-Mark 'database' $Given.DATABASE
 Set-Mark 'terms_accepted' $script:TermsAccepted
 Get-Bundle
 Install-Files $Given.DATABASE
+Set-Mark 'installer' $script:FilesVersion
 if (-not $script:KeptData) { Write-Settings }
 if (-not (Get-Images $script:ServerTag $script:WebTag)) { Fail 'PennyPusher could not be downloaded.' @('Check your internet connection and free disk space, then run this again.') }
 New-DataFolders
