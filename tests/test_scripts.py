@@ -488,8 +488,8 @@ def build_images():
         for kind, (version, migrations, broken) in kinds.items():
             sh('docker', 'build', '-q', '-t', f'pp-test-server:{kind}', '--build-arg', f'VERSION={version}',
                '--build-arg', f'MIGRATIONS={migrations}', '--build-arg', f'BROKEN={broken}', stub)
-    sh('docker', 'pull', '-q', REAL_WEB)
-    sh('docker', 'tag', REAL_WEB, 'pp-test-web')
+    # Built, not only tagged: kind can't load an image for several platforms of which just one was downloaded.
+    sh('docker', 'build', '-q', '--pull', '-t', 'pp-test-web', '-', input=f'FROM {REAL_WEB}\n')
     tag_images()
 
 
