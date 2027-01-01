@@ -207,7 +207,7 @@ function Update-SetupFiles {
             Fail "The new setup files don't work here. PennyPusher runs with the old ones again." @('Please send us the file below.')
         }
     }
-    Set-Mark 'setup' 'done'
+    Set-Mark 'setup' 'finished'
     Set-Mark 'installer' $InstallerVersion
     Good "The scripts and setup files are version $InstallerVersion"
 }

@@ -492,7 +492,8 @@ def newer_scripts(test):
         first = github.folder / 'download/v9.0.0'
         script = lambda: (test.folder / f'update.{kind}').read_text(encoding='utf-8-sig')  # noqa: E731
         mark = lambda: (test.folder / '.pennypusher').read_text()  # noqa: E731
-        test.hide('2.64.0', '2.65.0')
+        # The stable 2.63.0 would be an update of the beta.
+        test.hide('2.63.0', '2.64.0', '2.65.0')
         test.script(
             'install', '--yes', '--accept-terms', '--dir', test.folder, '--port', test.port, '--database', 'sqlite',
             # install.ps1 only runs on another system than Windows with a bundle.

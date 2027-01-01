@@ -235,7 +235,7 @@ refresh_files() {
             fail "The new setup files don't work here. PennyPusher runs with the old ones again." "Please send us the file below."
         fi
     fi
-    mark_set setup done
+    mark_set setup finished
     mark_set installer "$INSTALLER_VERSION"
     good "The scripts and setup files are version $INSTALLER_VERSION"
 }
