@@ -833,11 +833,11 @@ main() {
     make_folder
     start_log install
     [ -n "$(mark_get state)" ] || mark_set state unfinished
-    mark_set installer "$INSTALLER_VERSION"
     mark_set database "$PP_DATABASE"
     mark_set terms_accepted "$TERMS_ACCEPTED"
     get_bundle
     place_files "$PP_DATABASE"
+    mark_set installer "$FILES_VERSION"
     [ -n "${KEPT_DATA:-}" ] || write_settings
     get_images "$SERVER_TAG" "$WEB_TAG" || fail "PennyPusher could not be downloaded." "Check your internet connection and free disk space, then run this again."
     make_data_folders

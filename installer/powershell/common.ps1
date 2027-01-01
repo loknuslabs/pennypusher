@@ -339,6 +339,17 @@ function Invoke-Manage([string[]]$Arguments, [string]$InputText = '') { Invoke-C
 # For when the server isn't running.
 function Invoke-ManageAlone([string[]]$Arguments) { Invoke-Compose (@('run', '--rm', '--no-deps', '-T', '--entrypoint', 'python', 'api', 'manage.py') + $Arguments) }
 
+# Whether any part of PennyPusher runs or tries to. It can take minutes to answer, and somebody may have stopped it.
+function Test-Running { [bool](Invoke-Compose @('ps', '--quiet', '--status', 'running', '--status', 'restarting')).Out.Trim() }
+
+# The proxy only reads its file when it starts. Somebody with a proxy of their own may have taken it out.
+function Restart-WithFiles([string]$Version = '') {
+    if (-not (Invoke-ComposeLogged @('up', '-d', '--remove-orphans'))) { return $false }
+    $services = (Invoke-Compose @('config', '--services')).Out -split '\r?\n'
+    if ('proxy' -cin $services -and -not (Invoke-ComposeLogged @('restart', 'proxy'))) { return $false }
+    (Wait-Ready $Version) -eq 0
+}
+
 # The answer of the server about itself. Nothing while it doesn't answer.
 function Get-ServerState {
     try {
@@ -535,7 +546,7 @@ function Use-NewestScript([string]$Name, [hashtable]$Options, [bool]$OnlyLook = 
     }
     if (-not (Test-Newer $newest $InstallerVersion)) { return }
     Say "There is a newer version of this script: $newest. This is $InstallerVersion."
-    # Only looking must not change anything.
+    # Only looking must not change anything, and neither must a scheduled run that nobody gave -Yes.
     if ($OnlyLook) { return }
     if ($script:Interactive -and -not (Ask-YesNo 'Use the new one?' $true)) { return }
     $path = Join-Path $script:Work $Name
@@ -566,32 +577,58 @@ function Use-NewestScript([string]$Name, [hashtable]$Options, [bool]$OnlyLook = 
 
 # Downloads the bundle with the Compose files and scripts and checks it. It is then in the folder "bundle". It is the one
 # of the same release as this script, because they are made for each other.
+# Only when newer files are there already, for example because this is an old copy of the script, it is the one of those.
 function Get-Bundle {
     $target = Join-Path $script:Work 'bundle'
+    $known = if ($script:Dir) { Get-Mark 'installer' }
+    $script:FilesVersion = $InstallerVersion
+    if ((Test-Release $InstallerVersion) -and (Test-Release $known) -and (Test-Newer $known $InstallerVersion)) { $script:FilesVersion = $known }
     if ($env:PP_BUNDLE) { Copy-Item -LiteralPath $env:PP_BUNDLE -Destination $target -Recurse -Force; return }
     $archive = Join-Path $script:Work 'pennypusher.zip'
-    switch (Save-ReleaseFile $InstallerVersion 'pennypusher.zip' $archive) {
+    switch (Save-ReleaseFile $script:FilesVersion 'pennypusher.zip' $archive) {
         'no answer' { Fail 'The files of PennyPusher could not be downloaded from GitHub.' @('Check your internet connection and try again.') }
         'wrong' { Fail 'The downloaded files are not what was published, so they were not used.' @("Try again later. If it happens again, tell us: $Support") }
     }
     Expand-Archive -LiteralPath $archive -DestinationPath $target
 }
 
-# Puts the Compose file and scripts of the bundle in the folder. A Compose file that the person changed is left alone.
+# Whether this file is as we put it there, and not changed by the person. It is also when it is the new one already,
+# because then only writing down the mark was interrupted.
+function Test-Ours([string]$Name, [string]$Mark, [string]$New) {
+    $path = Join-Path $script:Dir $Name
+    if (-not (Test-Path -LiteralPath $path)) { return $true }
+    $now = (Get-FileHash -LiteralPath $path).Hash
+    if ($now -eq (Get-FileHash -LiteralPath $New).Hash) { return $true }
+    $known = @(Get-Mark $Mark | Where-Object { $_ })
+    # Versions up to 1.0.2 didn't write down which nginx.conf.template they put there. These are the ones they had.
+    if (-not $known -and $Mark -eq 'nginx_sum') {
+        $known = '9e5c4e0debcc7f8c1cdf4b4ab1087f9093dda8f26814168d87e63df876e46369', '44cc47548c1e40d8ce23a29e984d08007ebe2317af19de1ef9d8447f6cf661d3'
+    }
+    -not $known -or $now -in $known
+}
+
+# Puts the Compose file and scripts of the bundle in the folder. A setup file that the person changed is left alone.
 function Install-Files([string]$Database) {
     $bundle = Join-Path $script:Work 'bundle'
     $source = Join-Path $bundle "compose.$Database.yml"
     $target = Join-Path $script:Dir 'compose.yml'
     if (-not (Test-Path -LiteralPath $source)) { Fail "The download has no setup for the database `"$Database`"." }
-    $known = Get-Mark 'compose_sum'
-    if ((Test-Path -LiteralPath $target) -and $known -and (Get-FileHash -LiteralPath $target).Hash -ne $known) {
+    if (-not (Test-Ours 'compose.yml' 'compose_sum' $source)) {
         Copy-Item -LiteralPath $source -Destination (Join-Path $script:Dir 'compose.new.yml') -Force
         Warn 'You changed compose.yml, so it was left as it is. The new one is compose.new.yml: copy what you need from it.'
     } else {
         Copy-Item -LiteralPath $source -Destination $target -Force
         Set-Mark 'compose_sum' (Get-FileHash -LiteralPath $source).Hash
     }
-    foreach ($name in 'nginx.conf.template', '.env.example', 'update.ps1', 'uninstall.ps1') {
+    $source = Join-Path $bundle 'nginx.conf.template'
+    if (Test-Ours 'nginx.conf.template' 'nginx_sum' $source) {
+        Copy-Item -LiteralPath $source -Destination (Join-Path $script:Dir 'nginx.conf.template') -Force
+        Set-Mark 'nginx_sum' (Get-FileHash -LiteralPath $source).Hash
+    } else {
+        Copy-Item -LiteralPath $source -Destination (Join-Path $script:Dir 'nginx.conf.new.template') -Force
+        Warn 'You changed nginx.conf.template, so it was left as it is. The new one is nginx.conf.new.template: copy what you need from it.'
+    }
+    foreach ($name in '.env.example', 'update.ps1', 'uninstall.ps1') {
         Copy-Item -LiteralPath (Join-Path $bundle $name) -Destination (Join-Path $script:Dir $name) -Force
     }
 }

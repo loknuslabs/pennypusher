@@ -125,7 +125,7 @@ function Remove-Data {
 # Only files that the scripts made. Anything else in the folder is the person's own.
 function Remove-OwnFiles {
     $script:LogFile = ''
-    foreach ($name in '.env', '.env.example', 'compose.yml', 'compose.new.yml', 'nginx.conf.template', '.pennypusher', 'update.ps1', 'uninstall.ps1', 'certificates/database-ca.pem', 'previous', 'logs') {
+    foreach ($name in '.env', '.env.example', 'compose.yml', 'compose.new.yml', 'nginx.conf.template', 'nginx.conf.new.template', '.pennypusher', 'update.ps1', 'uninstall.ps1', 'certificates/database-ca.pem', 'previous', 'setup-before', 'logs') {
         $path = Join-Path $script:Dir $name
         if (Test-Path -LiteralPath $path) { try { Remove-Item -LiteralPath $path -Recurse -Force } catch { [void]$Left.Add("Could not delete $path") } }
     }

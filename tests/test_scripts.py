@@ -11,6 +11,7 @@ Each scenario has its own folder, port and Docker project, so nothing on this co
 import json
 import os
 import re
+import signal
 import shutil
 import subprocess
 import sys
@@ -79,10 +80,10 @@ class Scenario:
     def say(self, text):
         print(f'[{self.name}] {text}', flush=True)
 
-    def script(self, name, *options, folder=None, ok=True, answers=None, **environment):
+    def command(self, name, *options, folder=None):
         path = (folder or ROOT / 'dist') / f'{name}.{"ps1" if SHELL != "bash" else "sh"}'
         if SHELL == 'bash':
-            command = ['bash', path, *options]
+            return ['bash', path, *options]
         else:  # --some-option value  ->  -SomeOption value
             renamed = [re.sub(r'^-(\w)|-(\w)', lambda m: '-' + m[1].upper() if m[1] else m[2].upper(), o[1:])
                        if str(o).startswith('--') else o for o in options]
@@ -90,7 +91,24 @@ class Scenario:
             for place in range(len(renamed) - 1, -1, -1):
                 if str(renamed[place]).startswith('-') and renamed[place] in renamed[place + 1 :]:
                     del renamed[place : place + 2]
-            command = [SHELL, '-NoProfile', '-File', path, *renamed]
+            return [SHELL, '-NoProfile', '-File', path, *renamed]
+
+    def cut_off(self, when, name, *options, folder=None, **environment):
+        """Ends a script the way a power cut does, as soon as ``when`` is true."""
+        environment = {**self.environment, **{key: str(value) for key, value in environment.items()}}
+        running = subprocess.Popen(
+            self.command(name, *options, folder=folder), env=environment, cwd=self.home, start_new_session=True,
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        end = time.time() + 120
+        while not when():
+            assert running.poll() is None and time.time() < end, f'{name} was over before it could be cut off'
+            time.sleep(0.2)
+        os.killpg(running.pid, signal.SIGKILL)
+        running.wait()
+
+    def script(self, name, *options, folder=None, ok=True, answers=None, **environment):
+        command = self.command(name, *options, folder=folder)
         environment = {**self.environment, **{key: str(value) for key, value in environment.items()}}
         if answers is not None:
             file = self.home / 'answers'
@@ -475,9 +493,12 @@ def newer_scripts(test):
     """A newer release of the scripts: for the next update, and while PennyPusher itself is up to date."""
     github = Releases(test.home / 'github')
     try:
-        broken = lambda text: text + '\nthis is not for nginx\n'  # noqa: E731
-        for version, nginx in (('9.0.0', None), ('9.0.1', lambda text: text.replace('server {', 'server {\n    add_header X-Setup new always;', 1)), ('9.0.2', broken)):
-            github.publish(version, nginx, latest=version == '9.0.0')
+        def says(value):
+            return lambda text: text.replace('server {', f'server {{\n    add_header X-Setup {value} always;', 1)
+
+        github.publish('9.0.1', says('one'))
+        github.publish('9.0.2', lambda text: text + '\nthis is not for nginx\n')
+        github.publish('9.0.0')
 
         def newest(version):
             (github.folder / 'latest/download/VERSION').write_text(f'{version}\n')
@@ -507,15 +528,17 @@ def newer_scripts(test):
         output = test.script('update', '--yes', folder=test.folder, **online)
         assert 'newest version' in output and [*github.asked[asked:]] == ['/latest/download/VERSION'], github.asked[asked:]
 
-        # Only the scripts are newer. Looking changes nothing, and an older script is allowed.
+        # The scripts are newer. Looking changes nothing, nor does a run that nobody gave --yes. An older script is allowed.
         newest('9.0.1')
         output = test.script('update', '--check', folder=test.folder, **online)
+        assert 'newer version of this script: 9.0.1' in output and '9.0.0' in script(), output
+        output = test.script('update', folder=test.folder, **online)
         assert 'newer version of this script: 9.0.1' in output and '9.0.0' in script(), output
         test.script('update', '--yes', '--keep-script', folder=test.folder, **online)
         assert '9.0.0' in script() and header() is None
         output = test.script('update', '--yes', folder=test.folder, **online)
         assert 'setup files are version 9.0.1' in output and '9.0.1' in script() and 'installer=9.0.1' in mark(), output
-        assert header() == 'new' and test.version() == '2.63.0' and test.users() is not None
+        assert header() == 'one' and test.version() == '2.63.0' and test.users() is not None
         test.check_files()
         assert 'setup files' not in test.script('update', '--yes', folder=test.folder, **online)
         test.say('new setup files while nothing else is new')
@@ -523,23 +546,74 @@ def newer_scripts(test):
         # Setup files that don't work are put back, and aren't tried again every night.
         newest('9.0.2')
         output = test.script('update', '--yes', folder=test.folder, ok=False, **online, PP_WAIT_SECONDS=25)
-        assert 'runs with the old ones again' in output and header() == 'new' and 'installer=9.0.1' in mark(), output
+        assert 'runs with the old ones again' in output and header() == 'one' and 'installer=9.0.1' in mark(), output
         test.check_files()
-        assert 'newest version' in test.script('update', '--yes', folder=test.folder, **online)
+        output = test.script('update', '--yes', folder=test.folder, **online)
+        assert "didn't work here before" in output and header() == 'one', output
         test.say('survived broken setup files')
 
+        # The same, but the power goes off while it waits. The files that worked must still be there.
+        def away():
+            try:
+                return 'setup=changing' in mark() and not header()
+            except OSError:
+                return True
+
+        marks = test.folder / '.pennypusher'
+        marks.write_text(mark().replace('setup=failed-9.0.2', 'setup=finished'))
+        test.cut_off(away, 'update', '--yes', folder=test.folder, **online)
+        assert 'not for nginx' in (test.folder / 'nginx.conf.template').read_text() and 'setup=changing' in mark()
+        output = test.script('update', '--yes', folder=test.folder, ok=False, **online, PP_WAIT_SECONDS=25)
+        assert 'runs with the old ones again' in output and header() == 'one' and 'installer=9.0.1' in mark(), output
+        assert not (test.folder / 'setup-before').exists()
+        test.say('survived a power cut')
+
+        # Somebody stopped PennyPusher. It stays that way, and gets the new files when it runs again.
+        github.publish('9.0.3', says('three'))
+        test.compose('down')
+        output = test.script('update', '--yes', folder=test.folder, **online)
+        assert 'stays that way' in output and not test.compose('ps', '--quiet').stdout.strip(), output
+        test.compose('up', '-d', '--wait')
+        output = test.script('update', '--yes', folder=test.folder, **online)
+        assert 'setup files are version 9.0.3' in output and header() == 'three' and 'installer=9.0.3' in mark(), output
+        test.say('left a stopped PennyPusher alone')
+
+        # A setup file that somebody changed is left alone.
+        template = test.folder / 'nginx.conf.template'
+        before = template.read_text()
+        template.write_text(before.replace('server {', 'server {\n    add_header X-Mine yes always;', 1))
+        github.publish('9.0.4', says('four'))
+        output = test.script('update', '--yes', folder=test.folder, **online)
+        assert 'You changed nginx.conf.template' in output and 'X-Mine' in template.read_text(), output
+        assert 'four' in (test.folder / 'nginx.conf.new.template').read_text() and 'installer=9.0.4' in mark()
+        template.write_text(before)
+
         # With a new version of PennyPusher, the new script does the whole update. Going back asks nobody.
-        newest('9.0.1')
-        github.publish('9.0.3')
+        github.publish('9.0.5')
         test.hide('2.65.0')
         output = test.script('update', '--yes', '--server-version', '2.64.0-beta', folder=test.folder, **online)
-        assert 'Going on with version 9.0.3' in output and test.version() == '2.64.0', output
-        assert '9.0.3' in script() and 'installer=9.0.3' in mark() and header() is None
-        newest('9.0.4')
+        assert 'Going on with version 9.0.5' in output and test.version() == '2.64.0', output
+        assert '9.0.5' in script() and 'installer=9.0.5' in mark() and header() is None
         asked = len(github.asked)
         test.script('update', '--rollback', '--yes', folder=test.folder, **online)
-        assert test.version() == '2.63.0' and len(github.asked) == asked
+        assert test.version() == '2.63.0' and len(github.asked) == asked and header() == 'three'
         test.say('updated and went back with newer scripts')
+
+        # An old copy of the script, somewhere else. It updates, but doesn't bring back its old files.
+        test.compose('down')
+        output = test.script(
+            'update', '--yes', '--keep-script', '--dir', test.folder, '--server-version', '2.64.0-beta', folder=first, **online
+        )
+        assert 'not running. Starting it' in output and test.version() == '2.64.0', output
+        assert '9.0.4' in script() and 'installer=9.0.4' in mark() and header() == 'four'
+
+        # Another version of the database needs a backup first, so it waits for an update.
+        github.publish('9.0.6', compose=lambda text: text + '\n    image: mariadb:99\n')
+        output = test.script('update', '--yes', folder=test.folder, **online)
+        assert 'waits for the next update' in output and 'installer=9.0.4' in mark() and header() == 'four', output
+        assert 'mariadb:99' not in (test.folder / 'compose.yml').read_text()
+        assert 'waits for' not in test.script('update', '--yes', folder=test.folder, **online)
+        test.say('an old script and another database version')
     finally:
         github.close()
 

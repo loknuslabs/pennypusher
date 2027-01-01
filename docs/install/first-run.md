@@ -45,7 +45,7 @@ It then:
 4. asks whether you want the **quick** or the **custom** installation
 5. shows what it will do, and starts only after you say yes
 
-PennyPusher is only downloaded once your key works and you accept the terms. Before that, the script only asks GitHub whether there is [a newer version of itself](../manage/update.md#the-script-updates-itself).
+PennyPusher is only downloaded once your key works and you accept the terms. Before that, the script only looks for [a newer version of itself](../manage/update.md#the-script-updates-itself) on GitHub, and downloads that if you want it.
 
 **Quick** fits most people. It picks a free port, a database that suits your computer, and the newest version. **Custom** lets you choose everything: the version, folder, port, [database](database.md), where documents and backups go, and [your own https address](https.md).
 

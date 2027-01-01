@@ -31,16 +31,16 @@ class Releases:
         self.link = f'http://127.0.0.1:{self.server.server_port}'
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
-    def publish(self, version, nginx=None, latest=True):
-        """Everything that scripts/build.sh made, with this version. ``nginx`` changes a setup file."""
+    def publish(self, version, nginx=None, latest=True, compose=None):
+        """Everything that scripts/build.sh made, with this version. ``nginx`` and ``compose`` change a setup file."""
         target = self.folder / 'download' / f'v{version}'
         bundle = target / 'bundle'
         shutil.copytree(ROOT / 'dist/bundle', bundle)
         for file in bundle.iterdir():
             file.write_bytes(file.read_bytes().replace(BUILT, version.encode()))
-        if nginx:
-            template = bundle / 'nginx.conf.template'
-            template.write_text(nginx(template.read_text()))
+        for name, change in (('nginx.conf.template', nginx), ('compose.sqlite.yml', compose)):
+            if change:
+                (bundle / name).write_text(change((bundle / name).read_text()))
         for file in [*(ROOT / 'dist').glob('*.sh'), *(ROOT / 'dist').glob('*.ps1')]:
             (target / file.name).write_bytes(file.read_bytes().replace(BUILT, version.encode()))
         with tarfile.open(target / 'pennypusher.tar.gz', 'w:gz') as archive:

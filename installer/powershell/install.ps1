@@ -669,7 +669,7 @@ Say 'This checks your license, asks a few questions, and installs PennyPusher wi
 Say 'PennyPusher is only downloaded once your license works and you accept the terms. Stop at any time with Ctrl-C.'
 New-Work
 Test-Computer
-if (-not $Given.KEEP_SCRIPT) { Use-NewestScript 'install.ps1' $PSBoundParameters }
+if (-not $Given.KEEP_SCRIPT) { Use-NewestScript 'install.ps1' $PSBoundParameters (-not ($script:Interactive -or $Given.YES)) }
 
 Title 'License'
 Read-License
@@ -711,11 +711,11 @@ Title 'Installing'
 Protect-Path $script:Dir
 Start-Log 'install'
 if (-not (Get-Mark 'state')) { Set-Mark 'state' 'unfinished' }
-Set-Mark 'installer' $InstallerVersion
 Set-Mark 'database' $Given.DATABASE
 Set-Mark 'terms_accepted' $script:TermsAccepted
 Get-Bundle
 Install-Files $Given.DATABASE
+Set-Mark 'installer' $script:FilesVersion
 if (-not $script:KeptData) { Write-Settings }
 if (-not (Get-Images $script:ServerTag $script:WebTag)) { Fail 'PennyPusher could not be downloaded.' @('Check your internet connection and free disk space, then run this again.') }
 New-DataFolders
