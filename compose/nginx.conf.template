@@ -29,14 +29,21 @@ server {
     proxy_set_header X-Forwarded-Host $pp_host;
     proxy_set_header X-Request-ID $request_id;
 
+    # The server's admin pages and the web client both keep their files here. What the server doesn't have is the client's.
     location /static/ {
         alias /app/staticfiles/;
         expires 7d;
+        log_not_found off;
+        error_page 404 = @web;
+    }
+    location @web {
+        proxy_pass $pp_web;
     }
 
-    # /accounts/ is where Google and the other sign-in services send people back to. Uploaded documents have no
-    # location on purpose: only the server hands them out, after it checked who asks.
-    location ~ ^/(api|admin|accounts)(/|$) {
+    # /accounts/ is where Google and the other sign-in services send people back to. At /ping/, the web client and the
+    # phone app check that this is a PennyPusher server. Uploaded documents have no location on purpose: only the server
+    # hands them out, after it checked who asks.
+    location ~ ^/(api|admin|accounts|ping)(/|$) {
         # Imports, backups and long reports.
         proxy_read_timeout 120s;
         proxy_pass $pp_server;

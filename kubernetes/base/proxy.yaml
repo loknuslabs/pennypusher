@@ -34,9 +34,13 @@ data:
 
       server {
         listen 8080;
-        location /static/ { alias /app/staticfiles/; expires 7d; }
-        # /accounts/ is where Google and the other sign-in services send people back to.
-        location ~ ^/(api|admin|accounts)(/|$) {
+        # The server's admin pages and the web client both keep their files here. What the server doesn't have is the
+        # client's.
+        location /static/ { alias /app/staticfiles/; expires 7d; log_not_found off; error_page 404 = @web; }
+        location @web { proxy_pass http://pennypusher-web:3000; }
+        # /accounts/ is where Google and the other sign-in services send people back to. At /ping/, the web client and
+        # the phone app check that this is a PennyPusher server.
+        location ~ ^/(api|admin|accounts|ping)(/|$) {
           proxy_read_timeout 120s;
           proxy_pass http://127.0.0.1:8000;
         }

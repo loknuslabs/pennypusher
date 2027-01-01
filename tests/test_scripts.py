@@ -26,6 +26,8 @@ SERVER = 'ghcr.io/loknuslabs/pennypusher-background-services'
 WEB = 'ghcr.io/loknuslabs/pennypusher-web-client'
 KEY = '00000000-0000-4000-8000-00000000000'
 REAL = bool(os.environ.get('PP_REAL_SERVER'))
+# The published web client. A stand-in once hid that the proxy didn't find its files.
+REAL_WEB = f'{WEB}:3.39.1-beta'
 SHELL = os.environ.get('PP_TEST_SHELL', 'bash')  # bash, or pwsh for the PowerShell scripts
 LINUX = sys.platform.startswith('linux')
 TEMPORARY = Path(os.environ.get('PP_TEST_FOLDER') or tempfile.gettempdir()).resolve()
@@ -135,6 +137,20 @@ class Scenario:
     def version(self):
         return json.loads(self.get('/api/health/ready')[2])['api_version']
 
+    def check_files(self):
+        """The web client and the server's admin pages both have their files at /static/."""
+        page = self.get('/')[2].decode()
+        files = re.findall(r'(?:src|href)="(/static/[^"]+)"', page)
+        assert any(name.endswith('.js') for name in files) and any(name.endswith('.css') for name in files), page
+        for name in [*files, '/config.js', '/manifest.json']:
+            status, kind, body = self.get(name)
+            assert status == 200 and 'html' not in kind and body, (name, status, kind)
+        own = '/static/admin/css/base.css' if REAL else '/static/stub.css'
+        status, kind, body = self.get(own)
+        assert status == 200 and 'css' in kind, (own, status, kind)
+        # Without this answer, the sign-in page asks for the address of the server.
+        assert json.loads(self.get('/ping/')[2])['version']
+
     def settings(self):
         lines = (self.folder / '.env').read_text().splitlines()
         return dict(line.split('=', 1) for line in lines if re.match(r'[A-Z]', line))
@@ -192,6 +208,7 @@ def whole_life(test, *options):
     for path, kind in (('/', 'text/html'), ('/setup', 'text/html'), ('/api/health/live', 'json')):
         status, content, _ = test.get(path)
         assert status == 200 and kind in content, (path, status, content)
+    test.check_files()
     assert 'already installed' in test.script('install', '--yes', '--accept-terms', '--dir', test.folder, ok=False)
 
     # An update, and going back
@@ -471,10 +488,8 @@ def build_images():
         for kind, (version, migrations, broken) in kinds.items():
             sh('docker', 'build', '-q', '-t', f'pp-test-server:{kind}', '--build-arg', f'VERSION={version}',
                '--build-arg', f'MIGRATIONS={migrations}', '--build-arg', f'BROKEN={broken}', stub)
-        web = 'FROM nginx:1.30-alpine-slim\nRUN sed -i "s/listen .*80;/listen 3000;/; s#index  index.html.*#try_files /index.html =404;#" /etc/nginx/conf.d/default.conf\n'
-        # Like the real one, it runs without any rights.
-        web += 'RUN sed -i "s#/run/nginx.pid#/tmp/nginx.pid#; /^user/d" /etc/nginx/nginx.conf && chown -R 101 /var/cache/nginx\nUSER 101\n'
-        sh('docker', 'build', '-q', '-t', 'pp-test-web', '-', input=web)
+    sh('docker', 'pull', '-q', REAL_WEB)
+    sh('docker', 'tag', REAL_WEB, 'pp-test-web')
     tag_images()
 
 

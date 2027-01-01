@@ -86,6 +86,8 @@ class Server(BaseHTTPRequestHandler):
         if self.path == '/api/health/ready':
             status = 200 if ready else 503
             body = {'status': 'ready' if ready else 'not_ready', 'api_version': VERSION, 'checks': {'database': 'ok'}}
+        if self.path == '/ping/':
+            body = {'version': VERSION}
         payload = json.dumps(body).encode()
         self.send_response(status)
         self.send_header('Content-Type', 'application/json')
