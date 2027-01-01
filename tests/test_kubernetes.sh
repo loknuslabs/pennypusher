@@ -3,7 +3,7 @@
 #
 #   tests/test_kubernetes.sh
 #
-# With images of the real server, made elsewhere as pp-test-server:base and pp-test-web: PP_REAL_SERVER=1
+# With an image of the real server, made elsewhere as pp-test-server:base: PP_REAL_SERVER=1
 set -euo pipefail
 cd "$(dirname "$0")/.."
 name="${PP_CLUSTER:-pennypusher-test}"
@@ -45,6 +45,15 @@ forward=$!
 for _ in $(seq 1 20); do curl -fs -o /dev/null http://localhost:18099/api/health/live && break; sleep 1; done
 grep '"ready"' <<<"$(curl -fsS http://localhost:18099/api/health/ready)" >/dev/null
 grep -i '<html\|<!doctype' <<<"$(curl -fsS http://localhost:18099/)" >/dev/null
+# The files of the web client, and one of the server, are all at /static/.
+files=$(curl -fsS http://localhost:18099/ | grep -oE '(src|href)="/static/[^"]+"' | cut -d'"' -f2)
+[ -n "$files" ]
+own=/static/stub.css; [ -z "${PP_REAL_SERVER:-}" ] || own=/static/admin/css/base.css
+for file in $files $own; do
+    type=$(curl -fsS -o /dev/null -w '%{content_type}' "http://localhost:18099$file")
+    case "$type" in *html* | '') echo "$file is $type"; exit 1 ;; esac
+done
+grep '"version"' <<<"$(curl -fsS http://localhost:18099/ping/)" >/dev/null
 kill $forward
 exec_server() { kubectl -n pennypusher exec deploy/pennypusher-server -c api -- "$@"; }
 [ -n "$(exec_server cat /data/setup-token)" ]
