@@ -28,6 +28,13 @@ Another program uses it. The script suggests a free one. To see which program it
 
 Run the install script again. It finds what's there and goes on.
 
+## The page doesn't open after a restart
+
+1. **macOS and Windows:** look for the whale of Docker at the top of the screen on a Mac, or near the clock on Windows. If it isn't there, open Docker Desktop and wait until it says that it's running. [Let it start by itself](start.md#macos-and-windows) the next time.
+2. **Linux:** run `sudo systemctl enable --now docker`. Docker then starts with the computer.
+3. Give it a few minutes. The server starts first, and the page comes after it.
+4. Still nothing? Somebody may have stopped it. In [PennyPusher's folder](../install/first-run.md#where-everything-is), run `docker compose up -d`.
+
 ## The server doesn't start
 
 Look at what it says:

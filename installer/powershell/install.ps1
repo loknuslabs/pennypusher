@@ -575,6 +575,20 @@ function New-Administrator {
     $script:SetupLink = if ($script:WebTag) { "$first/setup#token=$token" } else { "$first/admin/claim/?token=$token" }
 }
 
+# Docker Desktop doesn't start with the computer unless someone turns that on, and PennyPusher can't start without it.
+function Show-HowItStarts {
+    if ($OnWindows) {
+        Write-Host '  After you restart this computer' -ForegroundColor White
+        Write-Host '  PennyPusher starts when Docker Desktop does. Let that happen by itself when you sign in:'
+        Write-Host '  Docker Desktop > Settings > General > Start Docker Desktop when you sign in to your computer.'
+        Write-Host ''
+    }
+    if ($script:WebTag) {
+        $where = if ($OnWindows) { 'Later, you find PennyPusher in the Start menu.' } else { 'Bookmark the address above, so you find PennyPusher again.' }
+        Note "  $where More: $Docs/manage/start"
+    }
+}
+
 function Show-End {
     Title 'PennyPusher is running'
     Write-Host ''
@@ -601,6 +615,7 @@ function Show-End {
     $rows['Uninstall'] = "$RunScript $(Quote (Join-Path $script:Dir 'uninstall.ps1'))"
     foreach ($row in $rows.GetEnumerator()) { Write-Host ('  {0,-26} {1}' -f $row.Key, $row.Value) }
     Write-Host ''
+    Show-HowItStarts
     if ($script:HomeAddress) { Note '  If other devices can''t connect, let Docker Desktop through the Windows firewall for private networks.' }
     if (-not $Given.HTTPS_ADDRESS) { Note "  An http:// address is for your home network only. Never open its port to the internet: $Docs/install/https" }
     Note "  Backups are in $(Get-FullPath (Get-EnvValue 'BACKUPS_LOCATION')). Copy them to another machine now and then."

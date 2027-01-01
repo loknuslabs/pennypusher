@@ -702,6 +702,19 @@ make_administrator() {
     $BOLD$SETUP_LINK$PLAIN"
 }
 
+# Docker Desktop doesn't start with the computer unless someone turns that on, and PennyPusher can't start without it.
+# On Linux, Docker is a service that starts by itself.
+how_it_starts() {
+    if is_mac; then
+        printf '  %sAfter you restart this Mac%s\n' "$BOLD" "$PLAIN"
+        printf '  %s\n' \
+            "PennyPusher starts when Docker Desktop does. Let that happen by itself when you sign in:" \
+            "Docker Desktop > Settings > General > Start Docker Desktop when you sign in to your computer."
+        printf '\n'
+    fi
+    [ -z "$WEB_TAG" ] || note "  Bookmark the address above, so you find PennyPusher again. More: $DOCS/manage/start"
+}
+
 finish() {
     local quoted
     quoted=$(printf '%q' "$DIR")
@@ -716,6 +729,7 @@ finish() {
     [ -z "${HOME_ADDRESS:-}" ] || printf '  %-26s %s\n' "On other devices at home" "$HOME_ADDRESS"
     printf '  %-26s %s\n' "Folder" "$DIR" "Update" "bash $quoted/update.sh" "Uninstall" "bash $quoted/uninstall.sh"
     printf '\n'
+    how_it_starts
     if [ -z "$(setting HTTPS_ADDRESS)" ]; then
         note "  An http:// address is for your home network only. Never open its port to the internet: $DOCS/install/https"
     fi
