@@ -132,6 +132,8 @@ go_back() {
     local backup name
     backup=$(previous_get backup)
     title "Going back to $(previous_get server)"
+    # Docker may not be able to read the setup files of a refresh that was stopped halfway.
+    [ "$(mark_get setup)" != changing ] || copy_old_files
     dc stop >/dev/null 2>&1
     if ! may_reset_database; then
         fail "PennyPusher is stopped, and your external database was not touched." \
@@ -141,6 +143,7 @@ go_back() {
     fi
     dc down --remove-orphans >/dev/null 2>&1
     for name in .env compose.yml nginx.conf.template .pennypusher; do cp -p "$DIR/previous/$name" "$DIR/$name" || return 1; done
+    rm -rf "$DIR/setup-before"
     # Until this is done, the database can be empty. Nothing else may start then, and no backup may be deleted.
     mark_set state going-back
     # Only what the restore needs. The old version must not start before the old data is back.
@@ -194,13 +197,7 @@ finish_what_was_started() {
             fi
             put_everything_back "$(env_get SERVER_IMAGE_TAG)" ;;
     esac
-    [ "$(mark_get setup)" = changing ] || return 0
-    if [ -d "$DIR/setup-before" ]; then
-        warn "Renewing the setup files was stopped halfway. Putting the old ones back first."
-        put_files_back
-    fi
-    mark_set setup finished
-    rm -rf "$DIR/setup-before"
+    [ -n "$ROLLBACK" ] || finish_setup_files
 }
 
 put_everything_back() {
@@ -218,9 +215,9 @@ database_image() { sed -n 's/^ *image: *\(mariadb:.*\)$/\1/p' "$1"; }
 # stay until the next version of PennyPusher.
 #
 # While the mark "setup" is "changing", the new files never worked yet and the old ones are in setup-before. Whatever stops
-# this, finish_what_was_started puts those back.
+# this, finish_setup_files puts those back.
 refresh_files() {
-    local known name bundled old="$DIR/setup-before" changed=""
+    local known name bundled old="$DIR/setup-before" changed="" works=yes
     is_release "$INSTALLER_VERSION" && may_change || return 0
     known=$(mark_get installer)
     ! is_release "$known" || newer "$INSTALLER_VERSION" "$known" || return 0
@@ -258,9 +255,12 @@ refresh_files() {
         if ! restart_with_files "${NOW_SERVER%-beta}"; then
             log "$(dc ps -a 2>&1)"
             log "$(dc logs --no-color --tail 80 2>&1)"
-            put_files_back
+            copy_old_files
+            restart_with_files || works=""
             mark_set setup "failed-$INSTALLER_VERSION"
             rm -rf "$old"
+            [ -n "$works" ] \
+                || fail "The new setup files don't work here. The old ones are back, but PennyPusher doesn't answer with them either." "Your data was not touched. Please send us the file below."
             fail "The new setup files don't work here. PennyPusher runs with the old ones again." "Please send us the file below."
         fi
     fi
@@ -270,16 +270,42 @@ refresh_files() {
     good "The scripts and setup files are version $FILES_VERSION"
 }
 
-# The mark stays "changing" until PennyPusher runs with the old files, so the next run tries this again.
-put_files_back() {
-    local name
+# They have the mark "changing" too, so until that is taken away, the next run does this again.
+copy_old_files() {
+    local name now
+    [ -d "$DIR/setup-before" ] || return 0
+    for name in compose.yml nginx.conf.template; do
+        # Somebody may have changed the new one after the interruption.
+        now=$(sha256 "$DIR/$name")
+        case "$name" in compose.yml) set -- compose_sum compose.changed.yml ;; *) set -- nginx_sum nginx.conf.changed.template ;; esac
+        if [ "$now" != "$(mark_get "$1")" ] && [ "$now" != "$(sha256 "$DIR/setup-before/$name")" ]; then
+            cp "$DIR/$name" "$DIR/$2"
+            warn "You changed $name. Your version is now in $2."
+        fi
+    done
     for name in compose.yml nginx.conf.template .pennypusher; do
         cp "$DIR/setup-before/$name" "$DIR/" || fail "The old setup files could not be put back." "They are in $DIR/setup-before. Your data was not touched."
     done
-    # Going back replaces these files and starts everything itself.
-    [ -z "$ROLLBACK" ] || return 0
-    restart_with_files \
-        || fail "The old setup files are back, but PennyPusher doesn't answer with them either." "Your data was not touched. Run this again to try once more, and please send us the file below."
+}
+
+# When renewing the setup files was stopped halfway.
+finish_setup_files() {
+    [ "$(mark_get setup)" = changing ] || return 0
+    if [ -n "$CHECK" ]; then
+        warn "Renewing the setup files was stopped halfway. To finish it, run this without --check."
+        return 0
+    fi
+    if [ -d "$DIR/setup-before" ]; then
+        warn "Renewing the setup files was stopped halfway. Putting the old ones back first."
+        copy_old_files
+        # Without this container, somebody took PennyPusher down, for example to restore a backup by hand.
+        if [ -n "$(dc ps --all --quiet api 2>/dev/null)" ]; then
+            # Not the end: a newer version of these files may be what repairs it.
+            restart_with_files || warn "PennyPusher doesn't answer with the old setup files."
+        fi
+    fi
+    mark_set setup finished
+    rm -rf "$DIR/setup-before"
 }
 
 main() {

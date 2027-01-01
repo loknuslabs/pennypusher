@@ -8,6 +8,7 @@ Runs the real scripts with real containers, against a stand-in license portal.
 Each scenario has its own folder, port and Docker project, so nothing on this computer is touched. Needs Docker.
 """
 
+import hashlib
 import json
 import os
 import re
@@ -563,42 +564,53 @@ def newer_scripts(test):
         marks.write_text(mark().replace('setup=failed-9.0.2', 'setup=finished'))
         test.cut_off(away, 'update', '--yes', folder=test.folder, **online)
         assert 'not for nginx' in (test.folder / 'nginx.conf.template').read_text() and 'setup=changing' in mark()
-        # A good version came out in between: the old files come back first, and then it is as if nothing happened.
-        github.publish('9.0.3', says('three'))
+        # Looking, and a way back that isn't there, leave it as it is.
         output = test.script('update', '--check', folder=test.folder, **online)
-        assert 'Putting the old ones back first' in output and header() == 'one' and 'setup=finished' in mark(), output
-        assert not (test.folder / 'setup-before').exists() and 'installer=9.0.1' in mark()
+        assert 'was stopped halfway' in output and 'setup=changing' in mark() and away(), output
+        output = test.script('update', '--rollback', '--yes', folder=test.folder, ok=False, **online)
+        assert 'nothing to go back to' in output and 'setup=changing' in mark() and (test.folder / 'setup-before').is_dir(), output
+        # The worst case: the files from before don't work either, and somebody tried to repair it. A newer version does work.
+        template, old = test.folder / 'nginx.conf.template', test.folder / 'setup-before'
+        template.write_text(template.read_text() + '# my repair\n')
+        (old / template.name).write_text((old / template.name).read_text() + '\nnor is this\n')
+        total = hashlib.sha256((old / template.name).read_bytes()).hexdigest()
+        (old / marks.name).write_text(re.sub('nginx_sum=.*', f'nginx_sum={total}', (old / marks.name).read_text()))
+        github.publish('9.0.3', says('three'))
+        output = test.script('update', '--yes', folder=test.folder, **online, PP_WAIT_SECONDS=25)
+        assert 'Putting the old ones back first' in output and "doesn't answer with the old setup files" in output, output
+        assert 'setup files are version 9.0.3' in output and header() == 'three' and 'installer=9.0.3' in mark(), output
+        assert '# my repair' in (test.folder / 'nginx.conf.changed.template').read_text() and not old.exists()
         test.say('survived a power cut')
 
         # Somebody stopped PennyPusher, for example to restore a backup, which only needs redis and the database.
+        github.publish('9.0.4', says('four'))
         test.compose('down')
         test.compose('up', '-d', 'redis')
         output = test.script('update', '--yes', folder=test.folder, **online)
         assert 'stays as it is' in output and test.compose('ps', '--services').stdout.split() == ['redis'], output
         test.compose('up', '-d', '--wait')
         output = test.script('update', '--yes', folder=test.folder, **online)
-        assert 'setup files are version 9.0.3' in output and header() == 'three' and 'installer=9.0.3' in mark(), output
+        assert 'setup files are version 9.0.4' in output and header() == 'four' and 'installer=9.0.4' in mark(), output
         test.say('left a stopped PennyPusher alone')
 
         # A setup file that somebody changed is left alone.
-        template = test.folder / 'nginx.conf.template'
         before = template.read_text()
         template.write_text(before.replace('server {', 'server {\n    add_header X-Mine yes always;', 1))
-        github.publish('9.0.4', says('four'))
+        github.publish('9.0.5', says('five'))
         output = test.script('update', '--yes', folder=test.folder, **online)
         assert 'You changed nginx.conf.template' in output and 'X-Mine' in template.read_text(), output
-        assert 'four' in (test.folder / 'nginx.conf.new.template').read_text() and 'installer=9.0.4' in mark()
+        assert 'five' in (test.folder / 'nginx.conf.new.template').read_text() and 'installer=9.0.5' in mark()
         template.write_text(before)
 
         # With a new version of PennyPusher, the new script does the whole update. Going back asks nobody.
-        github.publish('9.0.5')
+        github.publish('9.0.6')
         test.hide('2.65.0')
         output = test.script('update', '--yes', '--server-version', '2.64.0-beta', folder=test.folder, **online)
-        assert 'Going on with version 9.0.5' in output and test.version() == '2.64.0', output
-        assert '9.0.5' in script() and 'installer=9.0.5' in mark() and header() is None
+        assert 'Going on with version 9.0.6' in output and test.version() == '2.64.0', output
+        assert '9.0.6' in script() and 'installer=9.0.6' in mark() and header() is None
         asked = len(github.asked)
         test.script('update', '--rollback', '--yes', folder=test.folder, **online)
-        assert test.version() == '2.63.0' and len(github.asked) == asked and header() == 'three'
+        assert test.version() == '2.63.0' and len(github.asked) == asked and header() == 'four'
         test.say('updated and went back with newer scripts')
 
         # An old copy of the script, somewhere else. It updates, but doesn't bring back its old files.
@@ -607,12 +619,12 @@ def newer_scripts(test):
             'update', '--yes', '--keep-script', '--dir', test.folder, '--server-version', '2.64.0-beta', folder=first, **online
         )
         assert 'not running. Starting it' in output and test.version() == '2.64.0', output
-        assert '9.0.4' in script() and 'installer=9.0.4' in mark() and header() == 'four'
+        assert '9.0.5' in script() and 'installer=9.0.5' in mark() and header() == 'five'
 
         # Another version of the database needs a backup first, so it waits for an update.
-        github.publish('9.0.6', compose=lambda text: text + '\n    image: mariadb:99\n')
+        github.publish('9.0.7', compose=lambda text: text + '\n    image: mariadb:99\n')
         output = test.script('update', '--yes', folder=test.folder, **online)
-        assert 'waits for the next update' in output and 'installer=9.0.4' in mark() and header() == 'four', output
+        assert 'waits for the next update' in output and 'installer=9.0.5' in mark() and header() == 'five', output
         assert 'mariadb:99' not in (test.folder / 'compose.yml').read_text()
         assert 'waits for' not in test.script('update', '--yes', folder=test.folder, **online)
         test.say('an old script and another database version')

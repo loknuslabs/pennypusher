@@ -113,6 +113,8 @@ function Restore-Previous {
     $backup = Get-Previous 'backup'
     $version = Get-Previous 'server'
     Title "Going back to $version"
+    # Docker may not be able to read the setup files of a refresh that was stopped halfway.
+    if ((Get-Mark 'setup') -eq 'changing') { Restore-SetupFiles }
     [void](Invoke-Compose @('stop'))
     if (-not (Confirm-DatabaseReset)) {
         Fail 'PennyPusher is stopped, and your external database was not touched.' @(
@@ -122,6 +124,8 @@ function Restore-Previous {
     }
     [void](Invoke-Compose @('down', '--remove-orphans'))
     foreach ($name in '.env', 'compose.yml', 'nginx.conf.template', '.pennypusher') { Copy-Item -LiteralPath (Join-Path $script:Dir "previous/$name") -Destination (Join-Path $script:Dir $name) -Force }
+    $setupBefore = Join-Path $script:Dir 'setup-before'
+    if (Test-Path -LiteralPath $setupBefore) { Remove-Item -LiteralPath $setupBefore -Recurse -Force }
     # Until this is done, the database can be empty. Nothing else may start then, and no backup may be deleted.
     Set-Mark 'state' 'going-back'
     # Only what the restore needs. The old version must not start before the old data is back.
@@ -157,15 +161,7 @@ function Complete-Started {
         Set-Mark 'state' 'installed'
         Good "PennyPusher runs version $tag"
     }
-    if ((Get-Mark 'setup') -ne 'changing') { return }
-    $old = Join-Path $script:Dir 'setup-before'
-    $there = Test-Path -LiteralPath $old
-    if ($there) {
-        Warn 'Renewing the setup files was stopped halfway. Putting the old ones back first.'
-        Restore-SetupFiles
-    }
-    Set-Mark 'setup' 'finished'
-    if ($there) { Remove-Item -LiteralPath $old -Recurse -Force }
+    if (-not $script:Rollback) { Complete-SetupFiles }
 }
 
 function Fail-GoingBack {
@@ -194,7 +190,7 @@ function Get-DatabaseImage([string]$Path) { Read-Lines $Path | ForEach-Object { 
 # until the next version of PennyPusher.
 #
 # While the mark "setup" is "changing", the new files never worked yet and the old ones are in setup-before. Whatever stops
-# this, Complete-Started puts those back.
+# this, Complete-SetupFiles puts those back.
 function Update-SetupFiles {
     if (-not (Test-Release $InstallerVersion) -or -not ($script:Interactive -or $Yes)) { return }
     $known = Get-Mark 'installer'
@@ -235,8 +231,10 @@ function Update-SetupFiles {
         if (-not (Restart-WithFiles ($script:NowServer -replace '-beta$', ''))) {
             Write-ContainerLogs
             Restore-SetupFiles
+            $works = Restart-WithFiles
             Set-Mark 'setup' "failed-$InstallerVersion"
             Remove-Item -LiteralPath $old -Recurse -Force
+            if (-not $works) { Fail "The new setup files don't work here. The old ones are back, but PennyPusher doesn't answer with them either." @('Your data was not touched. Please send us the file below.') }
             Fail "The new setup files don't work here. PennyPusher runs with the old ones again." @('Please send us the file below.')
         }
     }
@@ -246,12 +244,42 @@ function Update-SetupFiles {
     Good "The scripts and setup files are version $($script:FilesVersion)"
 }
 
-# The mark stays "changing" until PennyPusher runs with the old files, so the next run tries this again.
+# They have the mark "changing" too, so until that is taken away, the next run does this again.
 function Restore-SetupFiles {
-    foreach ($name in $SetupFiles) { Copy-Item -LiteralPath (Join-Path $script:Dir "setup-before/$name") -Destination (Join-Path $script:Dir $name) -Force }
-    # Going back replaces these files and starts everything itself.
-    if ($script:Rollback) { return }
-    if (-not (Restart-WithFiles)) { Fail "The old setup files are back, but PennyPusher doesn't answer with them either." @('Your data was not touched. Run this again to try once more, and please send us the file below.') }
+    $old = Join-Path $script:Dir 'setup-before'
+    if (-not (Test-Path -LiteralPath $old)) { return }
+    foreach ($file in @('compose.yml', 'compose_sum', 'compose.changed.yml'), @('nginx.conf.template', 'nginx_sum', 'nginx.conf.changed.template')) {
+        $name, $mark, $kept = $file
+        # Somebody may have changed the new one after the interruption.
+        $now = (Get-FileHash -LiteralPath (Join-Path $script:Dir $name)).Hash
+        if ($now -ne (Get-Mark $mark) -and $now -ne (Get-FileHash -LiteralPath (Join-Path $old $name)).Hash) {
+            Copy-Item -LiteralPath (Join-Path $script:Dir $name) -Destination (Join-Path $script:Dir $kept) -Force
+            Warn "You changed $name. Your version is now in $kept."
+        }
+    }
+    foreach ($name in $SetupFiles) { Copy-Item -LiteralPath (Join-Path $old $name) -Destination (Join-Path $script:Dir $name) -Force }
+}
+
+# When renewing the setup files was stopped halfway.
+function Complete-SetupFiles {
+    if ((Get-Mark 'setup') -ne 'changing') { return }
+    if ($Check) {
+        Warn 'Renewing the setup files was stopped halfway. To finish it, run this without -Check.'
+        return
+    }
+    $old = Join-Path $script:Dir 'setup-before'
+    $there = Test-Path -LiteralPath $old
+    if ($there) {
+        Warn 'Renewing the setup files was stopped halfway. Putting the old ones back first.'
+        Restore-SetupFiles
+        # Without this container, somebody took PennyPusher down, for example to restore a backup by hand.
+        if ((Invoke-Compose @('ps', '--all', '--quiet', 'api')).Out.Trim()) {
+            # Not the end: a newer version of these files may be what repairs it.
+            if (-not (Restart-WithFiles)) { Warn "PennyPusher doesn't answer with the old setup files." }
+        }
+    }
+    Set-Mark 'setup' 'finished'
+    if ($there) { Remove-Item -LiteralPath $old -Recurse -Force }
 }
 
 if ($Help) { Get-Help $PSCommandPath -Detailed; exit 0 }
