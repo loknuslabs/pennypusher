@@ -492,10 +492,11 @@ def newer_scripts(test):
         first = github.folder / 'download/v9.0.0'
         script = lambda: (test.folder / f'update.{kind}').read_text(encoding='utf-8-sig')  # noqa: E731
         mark = lambda: (test.folder / '.pennypusher').read_text()  # noqa: E731
-        # The stable 2.63.0 would be an update of the beta.
-        test.hide('2.63.0', '2.64.0', '2.65.0')
+        # The stable version, because for its beta that would be an update.
+        stable = ('--server-version', '2.63.0', '--web-version', '3.40.0')
+        test.hide('2.64.0', '2.65.0')
         test.script(
-            'install', '--yes', '--accept-terms', '--dir', test.folder, '--port', test.port, '--database', 'sqlite',
+            'install', '--yes', '--accept-terms', '--dir', test.folder, '--port', test.port, '--database', 'sqlite', *stable,
             # install.ps1 only runs on another system than Windows with a bundle.
             folder=first, **{**online, **({} if SHELL == 'bash' else {'PP_BUNDLE': first / 'bundle'})}
         )
@@ -531,7 +532,7 @@ def newer_scripts(test):
         newest('9.0.1')
         github.publish('9.0.3')
         test.hide('2.65.0')
-        output = test.script('update', '--yes', folder=test.folder, **online)
+        output = test.script('update', '--yes', '--server-version', '2.64.0-beta', folder=test.folder, **online)
         assert 'Going on with version 9.0.3' in output and test.version() == '2.64.0', output
         assert '9.0.3' in script() and 'installer=9.0.3' in mark() and header() is None
         newest('9.0.4')
