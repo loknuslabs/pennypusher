@@ -1,7 +1,7 @@
 [
   {
     "title": "Start here",
-    "pages": ["index.md", "install/requirements.md", "install/first-run.md", "install/https.md"]
+    "pages": ["index.md", "install/requirements.md", "install/first-run.md", "manage/start.md", "install/https.md"]
   },
   {
     "title": "Other ways to install",

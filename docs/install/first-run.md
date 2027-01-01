@@ -61,6 +61,10 @@ Then turn on two-factor sign-in in **Settings → Your account**. Administrators
 
 The script shows an address such as `http://192.168.1.20:8080`. It works on every device in your home network. Read [HTTPS and other devices](https.md) before you use PennyPusher away from home.
 
+## 5. Let it start with your computer
+
+On macOS and Windows, PennyPusher only runs while Docker Desktop runs, and Docker Desktop doesn't start by itself unless you turn that on. See [Start and open PennyPusher](../manage/start.md). On Linux there's nothing to do.
+
 ## Where everything is
 
 | System | Folder |
