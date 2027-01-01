@@ -2,7 +2,7 @@
 
 ## A computer that stays on
 
-PennyPusher is a small server. Other devices can only reach it while it's running.
+PennyPusher is a small server. Other devices can only reach it while it's running. [Starting it](../manage/start.md) together with the computer takes one setting on macOS and Windows.
 
 | | Minimum | Better |
 | --- | --- | --- |

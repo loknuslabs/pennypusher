@@ -14,7 +14,7 @@
     {
      "path": "install/requirements",
      "title": "What you need",
-     "description": "PennyPusher is a small server. Other devices can only reach it while it's running.",
+     "description": "PennyPusher is a small server. Other devices can only reach it while it's running. Starting it together with the computer takes one setting on macOS and Windows.",
      "headings": [
       "A computer that stays on",
       "Docker",
@@ -31,9 +31,23 @@
       "2. Run the script",
       "3. Make your administrator account",
       "4. Open it on other devices",
+      "5. Let it start with your computer",
       "Where everything is",
       "Install without questions",
       "Only the server"
+     ]
+    },
+    {
+     "path": "manage/start",
+     "title": "Start and open PennyPusher",
+     "description": "Once it's set up, you open PennyPusher in a browser like any website. It has to be running on your computer first.",
+     "headings": [
+      "Does it start by itself?",
+      "macOS and Windows",
+      "Linux and Raspberry Pi",
+      "Open it",
+      "Keep it awake",
+      "Stop it and start it again"
      ]
     },
     {
@@ -156,6 +170,7 @@
       "A port is already in use",
       "Docker doesn't answer",
       "It stopped halfway",
+      "The page doesn't open after a restart",
       "The server doesn't start",
       "The license was refused",
       "Signing in",

@@ -53,7 +53,7 @@ Everything is at **[pennypusher.net/docs](https://pennypusher.net/docs)**, and h
 
 | | |
 | --- | --- |
-| **Start here** | [What you need](docs/install/requirements.md) · [Install](docs/install/first-run.md) · [HTTPS and other devices](docs/install/https.md) |
+| **Start here** | [What you need](docs/install/requirements.md) · [Install](docs/install/first-run.md) · [Start and open it](docs/manage/start.md) · [HTTPS and other devices](docs/install/https.md) |
 | **Other ways to install** | [Docker Compose](docs/install/docker-compose.md) · [Databases](docs/install/database.md) · [Kubernetes](docs/install/kubernetes.md) |
 | **Look after it** | [Update and go back](docs/manage/update.md) · [Backups](docs/manage/backup.md) · [Uninstall](docs/manage/uninstall.md) · [Common problems](docs/manage/troubleshooting.md) |
 | **Your account** | [License](docs/account/license.md) · [Accounts and deleting them](docs/account/account.md) · [Report a problem](docs/account/feedback.md) |
